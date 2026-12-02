@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Text as Material</title>
+<link href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital@0;1&family=Space+Mono&display=swap" rel="stylesheet">
+<script>try{if(localStorage.getItem("tam.theme")==="paper")document.documentElement.dataset.theme="paper"}catch(e){}</script>
+<style>
+  /* after cguti.xyz: white serif on deep ultramarine, small bracketed mono links */
+  :root { --bg: #000758; --ink: #fff; --soft: #94a3b8; --serif: et-book, "EB Garamond", Palatino, Georgia, serif; --mono: "Departure Mono", "Space Mono", monospace; }
+  :root[data-theme=paper] { --bg: #f7f6f2; --ink: #141414; --soft: #666; }
+  html { background: var(--bg); color: var(--ink); }
+  body { max-width: 36em; margin: 0 auto; padding: 3.5em 1.4em 4em; font: 19px/1.5 var(--serif); }
+  h1 { font: 22px var(--mono); margin: 0 0 1.2em; }
+  h2 { font-size: 1.3em; font-weight: 400; margin: 2.4em 0 .2em; }
+  h2 a { color: var(--ink); }
+  a { color: var(--ink); text-underline-offset: 3px; }
+  dl { margin: 0; }
+  dt { font-style: italic; margin-top: 1em; }
+  dd { margin: .1em 0 0; }
+  hr { border: 0; border-top: 1px solid var(--soft); margin: 3em 0 1.5em; }
+  small, .note { color: var(--soft); font-size: .85em; }
+  nav { font: 12px var(--mono); margin-bottom: 2.5em; }
+  nav button { font: inherit; color: var(--ink); background: none; border: 0; padding: 0 2px; cursor: pointer; }
+  nav button[aria-pressed=true] { background: var(--ink); color: var(--bg); }
+</style>
+</head>
+<body>
+<nav>theme: <button id="t-blue">[blue]</button> <button id="t-paper">[paper]</button></nav>
+<h1>Text as material</h1>
+<p>Writing treated as a physical substance: it overlaps, drains, grows and bends. Every piece is generated procedurally, answers to the hand, has a sound layer, and leaves something behind for whoever comes next.</p>
+<p class="note">Sound is off until you turn it on in the corner of each piece. Best on a desktop with a mouse.</p>
+
+<h2>Three ways to hold it together</h2>
+<dl>
+  <dt>A. One cycle, four stages</dt>
+  <dd>Four separate pieces made from one poem, whose letters travel between them in this browser. The heap you drain in <a href="running-away.html">running away</a> becomes the soil in <a href="forsythia.html">forsythia</a>, where you can only grow letters the soil holds. The words you plant flower as the petals of <a href="loves-me.html">loves me</a>. Petals that fall wash into the <a href="field.html">field</a>, and from there back into running away, in italic: handled letters, returning. Each piece also stands alone.</dd>
+  <dt>B. <a href="index.html">cycle</a>, one page</dt>
+  <dd>The whole loop in a single scene. The field ripples across the top; press it and it rains into the paragraph below. The paragraph drains through the holes you open into a heap. A handful set back down takes root and grows a tree spelled in exactly those letters. Its flowers drop petals, each a phrase of the poem in order, readable while they fall and for a moment after, before they crumble into the heap. The heap slowly evaporates back up into the field.</dd>
+  <dt>C. <a href="hourglass.html">hourglass</a>, one piece</dt>
+  <dd>Running away on its own, with one more gesture folded in: set a handful down low and it takes root. The most focused of the three.</dd>
+</dl>
+
+<h2>The four stages</h2>
+<h2><a href="field.html">field</a></h2>
+<p>A page of text that behaves like water.</p>
+<dl>
+  <dt>Interaction</dt>
+  <dd>Move the cursor through the lines and they bend and ripple behind it. Press and hold to gather the text into a dense knot, then let go and watch it spring back. Click to drop a stone that the lines part around; click the stone to lift it.</dd>
+  <dt>Participation</dt>
+  <dd>Stones stay where they were dropped. In a shared version each reader would leave one, and the page's current would slowly change shape.</dd>
+  <dt>Multimedia</dt>
+  <dd>A low drone that swells and brightens with how much the text is disturbed.</dd>
+  <dt>Procedure</dt>
+  <dd>A grid of damped springs works as a displacement field. Every letter is drawn at its own displaced position.</dd>
+  <dt>Carries over</dt>
+  <dd>Petals that fell in loves me wash into its lines, in capitals.</dd>
+</dl>
+
+<h2><a href="running-away.html">running away</a></h2>
+<p>A paragraph that drains like an hourglass. You can put it back, but never the way it was.</p>
+<dl>
+  <dt>Interaction</dt>
+  <dd>Click the text to open a hole, and the letters above it funnel out and pile up below. Drag across it to tear a slit the words collapse into. Hold just under a hole to plug it with your finger. Press into the heap to scoop a handful, which rattles in your grip, and let go over the paragraph to pour it back in, out of order. Sweep fast over the heap to blow it about, or type to drop in letters of your own. Every gesture feeds the same loop: text, hole, stream, heap, handful, text again.</dd>
+  <dt>Participation</dt>
+  <dd>The paragraph is saved the way it was last left, scrambled and holed, so the next reader inherits it. Letters a hand has moved change from typewriter to italic serif, so the page shows how much it has been handled: part Shelley, part rubble.</dd>
+  <dt>Multimedia</dt>
+  <dd>A hiss of grains that swells with the stream, a tick for every letter that lands, a crunch as you scoop, and a low thud when your finger closes a hole.</dd>
+  <dt>Procedure</dt>
+  <dd>A falling-sand cellular automaton runs on one character grid that holds the paragraph and the air above it, with a heap that slides to its angle of repose.</dd>
+  <dt>Carries over</dt>
+  <dd>Starting again refills the paragraph from the field, with the returned words already in italic. Its heap is the soil for forsythia.</dd>
+</dl>
+
+<h2><a href="forsythia.html">forsythia</a></h2>
+<p>A word grows into a flowering shrub. After Mary Ellen Solt's <i>Forsythia</i> (1966).</p>
+<dl>
+  <dt>Interaction</dt>
+  <dd>Type a word and it grows. Each letter becomes a tree of its own species, spelled along every branch in the letter and its Morse code, and flowers at the tips. Move the cursor sideways to blow it like wind; click to grow the same word again, differently.</dd>
+  <dt>Participation</dt>
+  <dd>The link carries the word, so you can send someone a plant. Earlier words stay faintly along the ground; in a shared version that ground would be a garden of every visitor's words.</dd>
+  <dt>Multimedia</dt>
+  <dd>Each flower rings a note as it opens, pitched by its letter: a dot is short, a dash is long. Every word has its own melody.</dd>
+  <dt>Procedure</dt>
+  <dd>Honda's parametric tree models from Prusinkiewicz et al., one species per letter, seen in 3D from a random side. Glyph size follows branch width by Leonardo's rule, so trunks are large letters and twigs dwindle to dots.</dd>
+  <dt>Carries over</dt>
+  <dd>Grows from running away's heap, shown along its ground: a letter the soil doesn't hold can't grow. Pressing return plants the word, spending those letters, and sends it on to loves me.</dd>
+</dl>
+
+<h2><a href="loves-me.html">loves me</a></h2>
+<p>A flower made of overlapping petals of text, so dense you can't read it. A petal only becomes legible once it falls.</p>
+<dl>
+  <dt>Interaction</dt>
+  <dd>Click a petal to pluck it. It flutters down and turns upright, and its words settle into one phrase. Rough, fast cursor movement tears petals off and blows them away unread.</dd>
+  <dt>Participation</dt>
+  <dd>The link is the flower. Petals stay where they fell between visits, so in a shared version every reader would pluck from the same flower, and only someone who happened to be there would read a given petal.</dd>
+  <dt>Multimedia</dt>
+  <dd>Each landing petal sounds a soft tone, one note for <i>loves me</i> and another for <i>loves me not</i>. Petals lost to the wind leave a breath of air.</dd>
+  <dt>Procedure</dt>
+  <dd>Petal count, layers and outline come from the seed in the URL. Petals are placed by the golden angle, and each one is real HTML text laid out to fill its outline.</dd>
+  <dt>Carries over</dt>
+  <dd>Its petals carry the words planted in forsythia. Once a petal lands it goes on to the field.</dd>
+</dl>
+
+<hr>
+<p><small>Stand-in text: Shelley, "Ozymandias" (1818), public domain, shared by every piece. "Participation" is simulated with each browser's own storage; shared versions would need a small server.</small></p>
+<script>
+{
+  const set = t => {
+    try { localStorage.setItem('tam.theme', t); } catch (e) {}
+    if (t === 'paper') document.documentElement.dataset.theme = 'paper'; else delete document.documentElement.dataset.theme;
+    document.getElementById('t-blue').setAttribute('aria-pressed', t !== 'paper');
+    document.getElementById('t-paper').setAttribute('aria-pressed', t === 'paper');
+  };
+  set(document.documentElement.dataset.theme === 'paper' ? 'paper' : 'blue');
+  document.getElementById('t-blue').onclick = () => set('blue');
+  document.getElementById('t-paper').onclick = () => set('paper');
+}
+</script>
+</body>
+</html>

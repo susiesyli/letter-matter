@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Field</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital@0;1&family=Space+Mono&display=swap" rel="stylesheet">
+<script>try{if(localStorage.getItem("tam.theme")==="paper")document.documentElement.dataset.theme="paper"}catch(e){}</script>
+<style>
+  /* theme: after cguti.xyz. White serif on deep ultramarine; [paper] is the alternative */
+  :root { --bg: #000758; --ink: #ffffff; --faint: rgba(255,255,255,.3); --link: #ffffff;
+          --serif: et-book, "EB Garamond", Palatino, "Palatino Linotype", Georgia, serif;
+          --mono: "Departure Mono", "Space Mono", ui-monospace, monospace; }
+  :root[data-theme=paper] { --bg: #f7f6f2; --ink: #141414; --faint: rgba(20,20,20,.25); --link: #0000ee; }
+  .ui { position: fixed; bottom: 16px; font: 12px var(--mono); color: var(--link); background: none; border: 0; padding: 0; text-decoration: none; cursor: pointer; }
+  .ui:hover { background: var(--ink); color: var(--bg); }
+  html, body { margin: 0; height: 100%; background: var(--bg); overflow: hidden; }
+  canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+  #sound { left: 22px; background: var(--bg); padding: 0 3px; }
+</style>
+</head>
+<body>
+<canvas id="c" aria-label="A page of text lines that bend around your cursor like water. Hold to gather them; click to place a stone."></canvas>
+<button id="sound" class="ui">[sound on]</button>
+
+<script>
+{
+  // ---------- the cycle: what the other pages left behind in this browser ----------
+  // field -> running away -> forsythia -> loves me -> field. Same letters all the way round.
+  const CYCLE = (() => { try { return Object.assign({ grown: [], fallen: [] }, JSON.parse(localStorage.getItem('tam.cycle'))); } catch (e) { return { grown: [], fallen: [] }; } })();
+  // Stand-in text: Shelley, "Ozymandias" (1818), public domain, shared by every piece.
+  // Petals that fell in loves me wash into it, in capitals.
+  const POEM = 'I met a traveller from an antique land, who said: Two vast and trunkless legs of stone stand in the desert. Near them, on the sand, half sunk a shattered visage lies, whose frown, and wrinkled lip, and sneer of cold command, tell that its sculptor well those passions read which yet survive, stamped on these lifeless things, the hand that mocked them, and the heart that fed; and on the pedestal, these words appear: My name is Ozymandias, King of Kings; look on my Works, ye Mighty, and despair! Nothing beside remains. Round the decay of that colossal Wreck, boundless and bare the lone and level sands stretch far away. ';
+  const TEXT = (() => {
+    const words = POEM.trim().split(' ');
+    CYCLE.fallen.slice(-20).forEach((t, i) => words.splice(Math.floor(((i * 7919) % 997) / 997 * words.length), 0, String(t).toUpperCase()));
+    return words.join(' ') + ' ';
+  })();
+  const css = getComputedStyle(document.documentElement), INK = css.getPropertyValue('--ink').trim(), PAPER = css.getPropertyValue('--bg').trim(), FAINT = css.getPropertyValue('--faint').trim();
+  const KEY = 'field.stones';
+  const cv = document.getElementById('c'), ctx = cv.getContext('2d'), soundBtn = document.getElementById('sound');
+  let W, H, dpr, FS = 13.5, LH = 15, GX, GY, cell = 34, dx, dy, vx, vy, rows = [], stones = [], energy = 1;
+  const ptr = { x: -1e4, y: -1e4, px: -1e4, py: -1e4, down: false, downAt: 0, sx: 0, sy: 0, moved: 0 };
+
+  // ---------- sound: a low drone that swells with how disturbed the page is ----------
+  let ac = null, droneGain = null, filt = null, soundOn = false;
+  function startAudio() {
+    ac = new (window.AudioContext || window.webkitAudioContext)();
+    droneGain = ac.createGain(); droneGain.gain.value = 0;
+    filt = ac.createBiquadFilter(); filt.type = 'lowpass'; filt.frequency.value = 300;
+    for (const f of [98, 147, 196.5]) { const o = ac.createOscillator(); o.type = 'sawtooth'; o.frequency.value = f; o.detune.value = (Math.random() - .5) * 12; o.connect(filt); o.start(); }
+    filt.connect(droneGain).connect(ac.destination);
+  }
+  soundBtn.onclick = () => { if (!ac) startAudio(); soundOn = !soundOn; ac.resume(); soundBtn.textContent = soundOn ? '[sound off]' : '[sound on]'; };
+
+  // ---------- layout ----------
+  function size() {
+    W = innerWidth; H = innerHeight; dpr = devicePixelRatio || 1;
+    cv.width = W * dpr; cv.height = H * dpr; ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    GX = Math.ceil(W / cell) + 3; GY = Math.ceil(H / cell) + 3;
+    dx = new Float32Array(GX * GY); dy = new Float32Array(GX * GY); vx = new Float32Array(GX * GY); vy = new Float32Array(GX * GY);
+    ctx.font = `400 ${FS}px "EB Garamond", serif`;
+    const widths = {}; const wOf = ch => widths[ch] ??= ctx.measureText(ch).width;
+    rows = []; let ti = 0;
+    for (let y = LH * .8; y < H + LH; y += LH) {
+      const row = []; let x = -((y * 7) % 40);   // each line starts a little offset, like set type
+      while (x < W + 20) { const ch = TEXT[ti % TEXT.length]; ti++; row.push([ch, x, y]); x += wOf(ch); }
+      rows.push(row);
+    }
+    energy = 1;
+  }
+
+  // the displacement field: a coarse grid of springs, read back with bilinear interpolation
+  function sample(x, y) {
+    const gx = x / cell + 1, gy = y / cell + 1;
+    const i = Math.max(0, Math.min(GX - 2, gx | 0)), j = Math.max(0, Math.min(GY - 2, gy | 0));
+    const fx = gx - i, fy = gy - j, a = j * GX + i, b = a + 1, c = a + GX, d = c + 1;
+    let sx = (dx[a] * (1 - fx) + dx[b] * fx) * (1 - fy) + (dx[c] * (1 - fx) + dx[d] * fx) * fy;
+    let sy = (dy[a] * (1 - fx) + dy[b] * fx) * (1 - fy) + (dy[c] * (1 - fx) + dy[d] * fx) * fy;
+    for (const s of stones) { // stones push the lines aside, as a river parts around a rock
+      const ex = x - s.x, ey = y - s.y, d2 = ex * ex + ey * ey, k = s.r * s.r;
+      const f = s.r * 1.25 * Math.exp(-d2 / (2 * k)) / (Math.sqrt(d2) + 1);
+      sx += ex * f; sy += ey * f * 1.4;
+    }
+    return [sx, sy];
+  }
+
+  // ---------- participation: stones left by earlier visits ----------
+  function loadStones() { try { return (JSON.parse(localStorage.getItem(KEY)) || []).map(([fx, fy, r]) => ({ x: fx * innerWidth, y: fy * innerHeight, r })); } catch (e) { return []; } }
+  function saveStones() { try { localStorage.setItem(KEY, JSON.stringify(stones.map(s => [+(s.x / W).toFixed(3), +(s.y / H).toFixed(3), s.r]))); } catch (e) {} }
+
+  // ---------- input ----------
+  cv.addEventListener('pointerdown', e => {
+    ptr.down = true; ptr.downAt = performance.now(); ptr.sx = e.clientX; ptr.sy = e.clientY; ptr.moved = 0;
+    cv.setPointerCapture(e.pointerId);
+  });
+  cv.addEventListener('pointerup', e => {
+    const quick = performance.now() - ptr.downAt < 220 && ptr.moved < 6;
+    ptr.down = false;
+    if (!quick) return;
+    const hit = stones.findIndex(s => Math.hypot(s.x - e.clientX, s.y - e.clientY) < s.r * .6);
+    if (hit >= 0) stones.splice(hit, 1);
+    else { stones.push({ x: e.clientX, y: e.clientY, r: 26 + Math.random() * 22 }); if (stones.length > 9) stones.shift(); }
+    saveStones(); energy = 1;
+  });
+  addEventListener('pointermove', e => {
+    ptr.moved += Math.hypot(e.clientX - ptr.x, e.clientY - ptr.y) || 0;
+    ptr.px = ptr.x; ptr.py = ptr.y; ptr.x = e.clientX; ptr.y = e.clientY;
+    if (ptr.px < -1e3) return;
+    // smudge: the cursor drags the field along with it
+    const mx = ptr.x - ptr.px, my = ptr.y - ptr.py, R = 110;
+    const i0 = Math.max(0, ((ptr.x - R) / cell + 1) | 0), i1 = Math.min(GX - 1, ((ptr.x + R) / cell + 2) | 0);
+    const j0 = Math.max(0, ((ptr.y - R) / cell + 1) | 0), j1 = Math.min(GY - 1, ((ptr.y + R) / cell + 2) | 0);
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+      const gx = (i - 1) * cell, gy = (j - 1) * cell, d = Math.hypot(gx - ptr.x, gy - ptr.y);
+      if (d > R) continue;
+      const f = (1 - d / R) ** 2, k = j * GX + i;
+      vx[k] += mx * f * .012; vy[k] += my * f * .012;
+    }
+    energy = 1;
+  });
+  addEventListener('resize', () => { size(); });
+
+  // ---------- loop ----------
+  let last = performance.now();
+  function frame(now) {
+    const dt = Math.min(32, now - last); last = now;
+    let e = 0;
+    const hold = ptr.down && performance.now() - ptr.downAt > 220;
+    for (let j = 0; j < GY; j++) for (let i = 0; i < GX; i++) {
+      const k = j * GX + i;
+      let ax = -dx[k] * .000028, ay = -dy[k] * .000028;
+      if (hold) { // gather: the lines are pulled toward the pressed point
+        const gx = (i - 1) * cell + dx[k], gy = (j - 1) * cell + dy[k], ex = ptr.x - gx, ey = ptr.y - gy, d = Math.hypot(ex, ey);
+        if (d < 260 && d > 4) { const f = (1 - d / 260) * .00009; ax += ex * f; ay += ey * f; }
+      }
+      vx[k] = (vx[k] + ax * dt) * Math.pow(.9965, dt);
+      vy[k] = (vy[k] + ay * dt) * Math.pow(.9965, dt);
+      dx[k] += vx[k] * dt; dy[k] += vy[k] * dt;
+      e += Math.abs(vx[k]) + Math.abs(vy[k]);
+    }
+    energy = Math.max(e, hold ? 1 : 0, energy * .9);
+    if (droneGain) {
+      droneGain.gain.setTargetAtTime(soundOn ? Math.min(.06, e * .0009) : 0, ac.currentTime, .15);
+      filt.frequency.setTargetAtTime(200 + Math.min(1800, e * 30), ac.currentTime, .2);
+    }
+
+    if (energy > .002 || stones.length) {
+      ctx.fillStyle = PAPER; ctx.fillRect(0, 0, W, H);
+      ctx.fillStyle = INK; ctx.font = `400 ${FS}px "EB Garamond", serif`; ctx.textBaseline = 'alphabetic';
+      for (const row of rows) for (const [ch, x, y] of row) {
+        if (ch === ' ') continue;
+        const [ox, oy] = sample(x, y);
+        const X = x + ox, Y = y + oy;
+        if (X < -20 || X > W + 20 || Y < -20 || Y > H + 20) continue;
+        ctx.fillText(ch, X, Y);
+      }
+    }
+    requestAnimationFrame(frame);
+  }
+
+  size();
+  const start = () => { size(); stones = loadStones(); requestAnimationFrame(t => { last = t; frame(t); }); };
+  Promise.race([document.fonts.load('400 13.5px "EB Garamond"'), new Promise(r => setTimeout(r, 1500))]).then(start, start);
+}
+</script>
+</body>
+</html>

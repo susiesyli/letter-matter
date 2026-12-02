@@ -1,0 +1,736 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cycle</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Courier+Prime&family=EB+Garamond:ital@0;1&family=Space+Mono&display=swap" rel="stylesheet">
+<script>try{if(localStorage.getItem("tam.theme")==="paper")document.documentElement.dataset.theme="paper"}catch(e){}</script>
+<style>
+  /* theme: after cguti.xyz. White serif on deep ultramarine; [paper] is the alternative */
+  :root { --bg: #000758; --ink: #ffffff; --faint: rgba(255,255,255,.3); --link: #ffffff; --bloom: 255, 222, 110;
+          --handled: #ffc2e2; --leaf: #9fe8b4; --petal: #ff8fd0; --vapour: #a9e7ff;
+          --serif: et-book, "EB Garamond", Palatino, "Palatino Linotype", Georgia, serif;
+          --mono: "Departure Mono", "Space Mono", ui-monospace, monospace; }
+  :root[data-theme=paper] { --bg: #f7f6f2; --ink: #141414; --faint: rgba(20,20,20,.25); --link: #0000ee; --bloom: 205, 150, 0;
+          --handled: #c2378a; --leaf: #2f8f4e; --petal: #b0177a; --vapour: #2a7fa8; }
+  .ui { position: fixed; bottom: 16px; font: 12px var(--mono); color: var(--link); background: none; border: 0; padding: 0; text-decoration: none; cursor: pointer; }
+  .ui:hover, .ui[aria-expanded=true] { background: var(--ink); color: var(--bg); }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink); overflow: hidden; }
+  canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+  #sound { left: 22px; }
+  #how-btn { right: 130px; }
+  #reset { right: 22px; }
+  /* the writing view: a reading layer over the piece, which keeps moving faintly behind */
+  #how { position: fixed; inset: 0; overflow-y: auto; z-index: 10; background: color-mix(in srgb, var(--bg) 92%, transparent);
+         -webkit-backdrop-filter: blur(1.5px); backdrop-filter: blur(1.5px); }
+  #how[hidden] { display: none; }
+  #how article { max-width: 36em; margin: 0 auto; padding: 4em 1.4em 6em; font: 19px/1.5 var(--serif); color: var(--ink); }
+  #how h1 { font: 22px var(--mono); margin: 0 0 .3em; }
+  #how .by { font: 12px var(--mono); opacity: .7; margin: 0 0 2.6em; }
+  #how h2 { font-size: 1.3em; font-weight: 400; margin: 2.2em 0 .4em; }
+  #how p { margin: 0 0 1em; }
+  #how .yours { font-style: italic; opacity: .55; }
+  #how .hint { font: 13px/1.9 var(--mono); }
+  #how dl { margin: 0; } #how dt { font-style: italic; margin-top: 1em; } #how dd { margin: .1em 0 0; }
+  #how hr { border: 0; border-top: 1px solid var(--faint); margin: 3em 0 1.5em; }
+  #how .small { font-size: .85em; opacity: .75; }
+  #how a { color: var(--ink); text-underline-offset: 3px; }
+  #how .close { position: fixed; top: 18px; right: 22px; bottom: auto; }
+  #how .off { display: none; }
+</style>
+</head>
+<body>
+<canvas id="c" aria-label="One page of text that circulates: a field of water, a paragraph that drains, a heap that can be planted, shrubs that flower and drop petals."></canvas>
+<button id="sound" class="ui">[sound on]</button>
+<button id="how-btn" class="ui" aria-expanded="false" aria-controls="how">[?]</button>
+<button id="reset" class="ui">[start again]</button>
+<div id="how" hidden>
+  <button class="ui close" id="close">[back to the piece]</button>
+  <article>
+    <!-- The writing about the piece. Everything in faint italic brackets is a placeholder for your words. -->
+    <h1>[title]</h1>
+    <p class="by"><a href="https://susiesyli.com" target="_blank">[susie sy li]</a> &middot; [2026]</p>
+
+    <p class="yours">[an opening: what this is, as an image. one or two sentences.]</p>
+
+    <h2 class="yours">[on weight]</h2>
+    <p class="yours">[text on the web weighs nothing: copied for free, it never runs out and never wears. here letters can't be copied, only moved. nothing is added and nothing is lost. the type case: printers distributed the letters back after every printing.]</p>
+
+    <h2 class="yours">[on erosion]</h2>
+    <p class="yours">[why a grammar: a fixed set of words recombined endlessly, never added to. the inscription is new every time, made of the same few materials.]</p>
+
+    <h2 class="yours">[on handling]</h2>
+    <p class="yours">[on the web, edits leave no mark. here a letter a hand has touched changes typeface and colour, so the page keeps a record of its readers.]</p>
+
+    <h2 class="yours">[on soil]</h2>
+    <p class="yours">[what drains becomes what grows: the heap as soil. one line, if you want it.]</p>
+
+    <h2>How to handle it</h2>
+    <p class="hint">
+      <span class="field-only">&gt; press the field at the top to make it rain<br></span>
+      &gt; click the text to open a hole; drag across it to tear it<br>
+      &gt; hold just under a hole to plug it<br>
+      &gt; scoop the heap. let go over the text to pour it back, or low to plant it<br>
+      <span class="petal-only">&gt; click a tree to shake a petal loose<br></span>
+      &gt; sweep fast to blow the heap; type to drop in letters of your own<br>
+      &gt; left alone, the page keeps the cycle turning by itself
+    </p>
+    <p class="small">Sound is off until you turn it on. Best on a desktop with a mouse.</p>
+
+    <hr>
+    <dl class="small">
+      <dt>Text</dt><dd>Written fresh each time from a small grammar of [your words].</dd>
+      <dt>After</dt><dd>Mary Ellen Solt, <i>Forsythia</i> (1966): the trees are strands of letters thinning into dots and dashes.</dd>
+      <dt>Procedure</dt><dd>A falling-sand cellular automaton on the paragraph's character grid; a heap that slides to its angle of repose; strands that curl, fork and loosen at the tips.</dd>
+      <dt>Type</dt><dd>Courier Prime for the untouched text, EB Garamond italic for letters a hand has moved, Space Mono for the interface.</dd>
+    </dl>
+  </article>
+</div>
+
+<script>
+{
+  // MODE 'cycle': the whole loop on one page. MODE 'hourglass': running away plus planting.
+  const MODE = 'cycle';
+  const FIELD = MODE === 'cycle', PETALS = MODE === 'cycle';
+  if (!FIELD) document.querySelectorAll('.field-only').forEach(e => e.classList.add('off'));
+  if (!PETALS) document.querySelectorAll('.petal-only').forEach(e => e.classList.add('off'));
+
+  // ---------- the text: a small grammar, not a fixed poem ----------
+  // Every fresh start writes a new inscription from these lists. Petals and the field speak from
+  // them too. This is a STARTER grammar: replace the word lists (and add line shapes) with your own.
+  // #name# is replaced by a random entry from the list called name.
+  const GRAMMAR = {
+    line: [
+      'a word is #matter# that #wears#',
+      'every letter #keeps# #trace#',
+      'what is #copied# is never #worn#',
+      'to read is to #touch# #matter#',
+      '#matter# remembers #trace#',
+      'the #part# turns to #matter#',
+      'nothing added, nothing lost',
+      'i #touch# the #part# and it #wears#',
+      '#matter# in the #part#, #matter# in the hand',
+    ],
+    matter: ['sand', 'salt', 'lead', 'soil', 'glass', 'ash', 'silt', 'stone dust', 'a little water', 'chalk'],
+    wears: ['wears thin', 'drifts', 'holds a shape for a while', 'settles', 'runs', 'takes root', 'crumbles when held', 'goes quiet'],
+    keeps: ['keeps', 'carries', 'forgets', 'gives back'],
+    trace: ['a fingerprint', 'the shape of a thumb', 'the last hand that moved it', 'where it was copied from', 'its own weight', 'a little warmth'],
+    copied: ['copied', 'scraped', 'pasted', 'cached', 'saved'],
+    worn: ['worn', 'held', 'lost', 'touched', 'kept'],
+    touch: ['touch', 'lift', 'move', 'spill', 'carry'],
+    part: ['sentence', 'margin', 'line break', 'page', 'paragraph', 'cursor', 'comma'],
+  };
+  const pickOf = list => list[Math.floor(Math.random() * list.length)];
+  const expand = sym => pickOf(GRAMMAR[sym]).replace(/#(\w+)#/g, (_, k) => GRAMMAR[k] ? expand(k) : k);
+  function inscription(n) { // n lines, no line twice in a row
+    const out = []; let prev = '';
+    while (out.length < n) { const l = expand('line'); if (l !== prev) { out.push(l); prev = l; } }
+    return out.join('. ') + '.';
+  }
+  let TEXT = inscription(11);
+  const css = getComputedStyle(document.documentElement);
+  const INK = css.getPropertyValue('--ink').trim(), PAPER = css.getPropertyValue('--bg').trim(), FAINT = css.getPropertyValue('--faint').trim();
+  const BLOOM = css.getPropertyValue('--bloom').trim();
+  const HANDLED = css.getPropertyValue('--handled').trim(), LEAF = css.getPropertyValue('--leaf').trim();
+  const PETAL = css.getPropertyValue('--petal').trim(), VAPOUR = css.getPropertyValue('--vapour').trim();
+  const KEY_STATE = MODE + '.state.v2';
+  const HR = 6;
+  const rad = Math.PI / 180;
+
+  const cv = document.getElementById('c'), ctx = cv.getContext('2d');
+  const soundBtn = document.getElementById('sound'), howBtn = document.getElementById('how-btn'), howEl = document.getElementById('how');
+
+  let W, H, dpr, FS, cw, lh, C, R, ROWS, bx, gy0, groundY, fieldTop, fieldBottom, F0, F1;
+  let grid, moved, outlet, parts = [], pile, pileCols, tick = 0, dirty = false;
+  let carried = [], plugCols = new Set(), scoopAcc = 0;
+  let shrubs = [], petals = [], vapour = [], reservoir = [], poemAt = 0, phraseAt = 0, rainAcc = 0, evapAcc = 0, wind = 0;
+  const ptr = { x: -1e4, y: -1e4, t: 0, vx: 0, vy: 0, mode: null, cell: null, travel: 0 };
+  let idle = 0, drizzleAcc = 0; // ms since the reader last did anything
+  const rnd = (a, b) => a + Math.random() * (b - a);
+
+  function rng(str) {
+    let h = 1779033703 ^ str.length;
+    for (let i = 0; i < str.length; i++) { h = Math.imul(h ^ str.charCodeAt(i), 3432918353); h = h << 13 | h >>> 19; }
+    let a = h >>> 0;
+    return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+  }
+
+  // ---------- sound ----------
+  let ac = null, hiss = null, soundOn = false;
+  function startAudio() {
+    ac = new (window.AudioContext || window.webkitAudioContext)();
+    const len = ac.sampleRate * 2, buf = ac.createBuffer(1, len, ac.sampleRate), d = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+    const src = ac.createBufferSource(); src.buffer = buf; src.loop = true;
+    const bp = ac.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 5200; bp.Q.value = .7;
+    hiss = ac.createGain(); hiss.gain.value = 0;
+    src.connect(bp).connect(hiss).connect(ac.destination); src.start();
+  }
+  function blip(freq, dur, vol, type = 'triangle') {
+    if (!soundOn || !ac) return;
+    const o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime;
+    o.type = type; o.frequency.value = freq;
+    g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.0001, t + dur);
+    o.connect(g).connect(ac.destination); o.start(t); o.stop(t + dur + .01);
+  }
+  const tickSound = () => blip(rnd(1800, 3400), .05, .02);
+  const crunch = () => blip(rnd(140, 260), .07, .05, 'square');
+  const bell = i => blip(392 * Math.pow(2, [0, 2, 4, 7, 9][i % 5] / 12), 1.4, .04, 'sine');
+  soundBtn.onclick = () => {
+    if (!ac) startAudio();
+    soundOn = !soundOn; ac.resume();
+    soundBtn.textContent = soundOn ? '[sound off]' : '[sound on]';
+  };
+  function setRead(open) {
+    howEl.hidden = !open; howBtn.setAttribute('aria-expanded', open);
+    try { history.replaceState(null, '', open ? '#read' : location.pathname + location.search); } catch (e) {}
+    if (open) howEl.scrollTop = 0;
+  }
+  howBtn.onclick = () => setRead(howEl.hidden);
+  document.getElementById('close').onclick = () => setRead(false);
+  addEventListener('keydown', e => { if (e.key === 'Escape' && !howEl.hidden) setRead(false); });
+  if (location.hash === '#read') setRead(true);
+
+  // ---------- layout ----------
+  function justify(words, C) {
+    const lines = []; let cur = [];
+    for (const w of words) {
+      if (cur.length && [...cur, w].join(' ').length > C) { lines.push(cur); cur = []; }
+      cur.push(w);
+    }
+    if (cur.length) lines.push(cur);
+    return lines.map((ln, li) => {
+      if (li === lines.length - 1 || ln.length === 1) return ln.join(' ').padEnd(C, ' ');
+      let extra = C - ln.join('').length, gaps = ln.length - 1, s = '';
+      ln.forEach((w, i) => { s += w; if (i < gaps) { const n = Math.floor(extra / (gaps - i)); s += ' '.repeat(n); extra -= n; } });
+      return s;
+    });
+  }
+
+  function layout() {
+    W = innerWidth; H = innerHeight; dpr = devicePixelRatio || 1;
+    cv.width = W * dpr; cv.height = H * dpr; ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    FS = Math.max(12, Math.min(16, W / 70)); lh = Math.round(FS * 1.3);
+    F0 = `${FS}px "Courier Prime", Courier, monospace`;
+    F1 = `italic ${(FS * 1.15).toFixed(1)}px "EB Garamond", Georgia, serif`;
+    ctx.font = F0; cw = ctx.measureText('M').width;
+    C = Math.min(56, Math.floor(W * .7 / cw));
+    bx = (W - C * cw) / 2;
+    fieldTop = 18; fieldBottom = FIELD ? fieldTop + 5 * lh * .9 + 6 : 0;
+    gy0 = Math.max(fieldBottom + 6, FIELD ? 0 : H * .2 - HR * lh);
+    groundY = H - 30;
+    pileCols = Math.ceil(W / cw) + 1;
+  }
+
+  function fresh() {
+    TEXT = inscription(11);
+    const lines = justify(TEXT.split(' '), C);
+    R = lines.length; ROWS = HR + R;
+    grid = new Array(ROWS * C).fill(null);
+    lines.forEach((ln, r) => { for (let c = 0; c < C; c++) grid[(HR + r) * C + c] = { ch: ln[c] || ' ', h: 0 }; });
+    moved = new Int32Array(ROWS * C); outlet = new Uint8Array(C);
+    pile = Array.from({ length: pileCols }, () => []);
+    parts = []; carried = []; plugCols.clear(); shrubs = []; petals = []; vapour = [];
+    reservoir = []; for (let i = 0; i < 30; i++) reservoir.push(nextPoemChar());
+  }
+
+  function nextPoemChar() {
+    let ch = ' ';
+    while (ch === ' ') { ch = TEXT[poemAt % TEXT.length]; poemAt++; }
+    return ch;
+  }
+
+  // ---------- participation: the page stays the way it was left ----------
+  function save() {
+    try {
+      localStorage.setItem(KEY_STATE, JSON.stringify({
+        C, ROWS, pileCols,
+        cells: grid.map(g => g ? [g.ch, g.h] : 0), outlet: [...outlet],
+        pile: pile.map(col => col.map(p => [p.g.ch, p.g.h])),
+      }));
+    } catch (e) {}
+  }
+  function restore() {
+    try {
+      const st = JSON.parse(localStorage.getItem(KEY_STATE));
+      if (!st || st.C !== C || st.ROWS !== ROWS) return;
+      grid = st.cells.map(v => v ? { ch: v[0], h: v[1] } : null);
+      outlet = Uint8Array.from(st.outlet);
+      if (st.pileCols === pileCols) pile = st.pile.map(col => col.map(([ch, h]) => pileGrain({ ch, h })));
+    } catch (e) {}
+  }
+
+  // ---------- grains ----------
+  const cellAt = (x, y) => ({ c: Math.floor((x - bx) / cw), r: Math.floor((y - gy0) / lh) });
+  const inGrid = (c, r) => c >= 0 && c < C && r >= 0 && r < ROWS;
+  const pileGrain = g => ({ g, jx: rnd(-.25, .25) * cw, jy: rnd(-.15, .15) * lh, rot: rnd(-.7, .7) });
+  const pileColAt = x => Math.max(0, Math.min(pileCols - 1, Math.round(x / cw)));
+  const surfaceY = col => groundY - (pile[col] ? pile[col].length : 0) * lh * .62;
+  const textBottom = () => gy0 + ROWS * lh;
+
+  function launch(g, x, y, o = {}) {
+    parts.push({ g, x, y, vx: o.vx ?? 0, vy: o.vy ?? .02, rot: 0, vr: rnd(-.01, .01), cap: !!o.cap });
+  }
+  function takeCell(c, r, burst) {
+    const i = r * C + c, g = grid[i];
+    if (!g) return;
+    grid[i] = null; dirty = true;
+    if (g.ch !== ' ') launch(g, bx + c * cw, gy0 + r * lh, burst ? { vx: rnd(-.06, .06), vy: -Math.random() * .08 } : {});
+  }
+  function punch(c, r) {
+    for (let rr = Math.max(r, HR); rr < ROWS; rr++) takeCell(c, rr, true);
+    outlet[c] = 1;
+  }
+
+  function step() {
+    tick++;
+    for (let r = ROWS - 1; r >= 0; r--) {
+      const rev = (tick + r) & 1;
+      for (let k = 0; k < C; k++) {
+        const c = rev ? k : C - 1 - k, i = r * C + c, g = grid[i];
+        if (!g || moved[i] === tick) continue;
+        if (r === ROWS - 1) {
+          if (outlet[c] && !plugCols.has(c)) { grid[i] = null; dirty = true; if (g.ch !== ' ') launch(g, bx + c * cw, gy0 + r * lh); }
+          continue;
+        }
+        const b = i + C;
+        if (!grid[b]) { grid[b] = g; grid[i] = null; moved[b] = tick; dirty = true; continue; }
+        if (Math.random() < .45) continue;
+        const d1 = Math.random() < .5 ? -1 : 1;
+        for (const d of [d1, -d1]) {
+          const cc = c + d; if (cc < 0 || cc >= C) continue;
+          if (!grid[b + d]) { grid[b + d] = g; grid[i] = null; moved[b + d] = tick; dirty = true; break; }
+        }
+      }
+    }
+  }
+
+  function settle(g, x) {
+    let col = pileColAt(x);
+    for (let n = 0; n < 40; n++) {
+      const h = pile[col].length, opts = [col - 1, col + 1].filter(q => q >= 0 && q < pileCols && h - pile[q].length >= 2);
+      if (!opts.length) break;
+      col = opts[Math.floor(Math.random() * opts.length)];
+    }
+    pile[col].push(pileGrain(g)); dirty = true;
+    tickSound();
+  }
+
+  function capture(p) {
+    const c = Math.floor((p.x + cw / 2 - bx) / cw), r = Math.floor((p.y + lh / 2 - gy0) / lh);
+    if (!inGrid(c, r)) return false;
+    if (!grid[r * C + c]) { grid[r * C + c] = p.g; dirty = true; return true; }
+    for (let rr = r - 1; rr >= 0; rr--) if (!grid[rr * C + c]) { grid[rr * C + c] = p.g; dirty = true; return true; }
+    return false;
+  }
+
+  function takeFromHeap(col) {
+    let best = -1, bl = 0;
+    for (let q = col - 2; q <= col + 2; q++) if (q >= 0 && q < pileCols && pile[q].length > bl) { bl = pile[q].length; best = q; }
+    if (best < 0) return null;
+    dirty = true;
+    return pile[best].pop().g;
+  }
+
+  // ---------- shrubs: a handful set down takes root, spelled in its own letters ----------
+  // Honda's tree models (Prusinkiewicz et al., "L-systems: from the theory to visual
+  // models of plants", §6.3). The first letter of the handful picks the species.
+  const HONDA = [
+    [0.75, 0.77, 35, -35, 0, 0, 30, 0.5, 0.4, 0, 8], [0.65, 0.71, 27, -68, 0, 0, 20, 0.53, 0.5, 1.7, 8],
+    [0.5, 0.85, 25, -15, 180, 0, 20, 0.45, 0.5, 0.5, 8], [0.6, 0.85, 25, -15, 180, 180, 20, 0.45, 0.5, 0, 8],
+    [0.58, 0.83, 30, 15, 0, 180, 20, 0.4, 0.5, 1, 8], [0.8, 0.8, 30, -30, 137, 137, 30, 0.5, 0.5, 0, 8],
+    [0.95, 0.75, 5, -30, -90, 90, 40, 0.6, 0.45, 25, 9],
+  ];
+  const v3add = (a, b, k = 1) => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k];
+  const v3mix = (a, ka, b, kb) => [a[0] * ka + b[0] * kb, a[1] * ka + b[1] * kb, a[2] * ka + b[2] * kb];
+  function honda([r1, r2, a1, a2, p1, p2, w0, q, e, min, n], rand) {
+    const segs = [];
+    const jit = () => .88 + rand() * .24;
+    const view = rand() * Math.PI * 2;
+    const grow = (pos, Hh, L, U, s, w, k, d) => {
+      if (k === 0 || s < min) return false;
+      const end = v3add(pos, Hh, s), seg = { x0: pos[0], y0: pos[1], x1: end[0], y1: end[1], w: w / w0, d0: d, d1: d + s, tip: false };
+      segs.push(seg);
+      let kids = 0;
+      for (const [a, p, r, wf] of [[a1, p1, r1, q ** e], [a2, p2, r2, (1 - q) ** e]]) {
+        const ta = a * rad * jit(), tp = p * rad;
+        const h = v3mix(Hh, Math.cos(ta), L, Math.sin(ta)), l = v3mix(Hh, -Math.sin(ta), L, Math.cos(ta));
+        if (grow(end, h, v3mix(l, Math.cos(tp), U, -Math.sin(tp)), v3mix(l, Math.sin(tp), U, Math.cos(tp)), s * r * jit(), w * wf, k - 1, d + s)) kids++;
+      }
+      seg.tip = kids === 0;
+      return true;
+    };
+    grow([0, 0, 0], [0, 1, 0], [-Math.cos(view), 0, Math.sin(view)], [Math.sin(view), 0, Math.cos(view)], 100, w0, n, 0);
+    return segs;
+  }
+
+  // After Mary Ellen Solt's Forsythia: a few long strands, not a crown. Each strand is the handful
+  // read outward along its curve: solid letters at the base, thinning into dots and dashes,
+  // and at the very tip the letters come loose and drift.
+  const reachOf = n => Math.min(H * .5, 120 + n * 4);
+  function plant(letters, x) {
+    const word = letters.map(g => g.ch).join('');
+    const r = rng(word + x.toFixed(0));
+    const n = Math.max(3, Math.min(9, Math.round(letters.length / 7)));
+    const reach = reachOf(letters.length), ry = surfaceY(pileColAt(x)) + 6;
+    const glyphs = [], blooms = [];
+    let maxD = 1, idx = 0;
+    const strand = (sx, sy, h0, len, depth, d0, side) => {
+      let px = sx, py = sy, h = h0, d = d0;
+      const steps = Math.max(6, Math.floor(len / 9));
+      for (let k = 0; k < steps; k++) {
+        const u = k / steps;
+        h += side * .013 + (r() - .5) * .08 + side * .07 * u * u;   // curl outward, droop at the tip
+        const gap = 7.5 + u * 7 + (u > .5 ? r() * 7 : 0);          // tight at the base, loosening outward
+        px += Math.cos(h) * gap; py += Math.sin(h) * gap; d += gap;
+        const kind = u < .42 || r() < .45 ? 'L' : r() < .6 ? '.' : '-';
+        glyphs.push({
+          x: px, y: py, ang: h, d, ch: kind === 'L' ? letters[idx++ % letters.length].ch : kind,
+          size: Math.max(7, 14 - u * 6 - depth * 1.5), loose: Math.max(0, (u - .78) / .22), seed: r() * 6.283,
+        });
+        if (depth < 1 && k > 4 && k < steps - 6 && r() < .06)
+          strand(px, py, h + (r() < .5 ? -1 : 1) * (.35 + r() * .45), (steps - k) * 9 * .55, depth + 1, d, side);
+      }
+      maxD = Math.max(maxD, d);
+      if (r() < .85) {
+        const pts = [], np = 3 + Math.floor(r() * 6), rr = 2 + r() * 4;
+        for (let q = 0; q < np; q++) { const a = r() * Math.PI * 2, dd = Math.sqrt(r()) * rr; pts.push([Math.cos(a) * dd, Math.sin(a) * dd, .45 + r(), .3 + r() * .6]); }
+        blooms.push({ x: px, y: py, d, pts });
+      }
+    };
+    for (let i = 0; i < n; i++) {
+      const t = n === 1 ? .5 : i / (n - 1), side = t - .5;
+      strand(x + side * 12, ry, -Math.PI / 2 + side * 1.7 + (r() - .5) * .25, reach * (.6 + r() * .4) * (1 - Math.abs(side) * .3), 0, 0, Math.sign(side) || (r() < .5 ? -1 : 1));
+    }
+    glyphs.sort((p, q) => p.size - q.size);
+    shrubs.push({ x, ry, letters, glyphs, blooms, maxD, grow: 0, shake: 0, petalT: rnd(4000, 8000), rung: 0 });
+    if (shrubs.length > 4) wither(shrubs.shift());
+  }
+  function wither(s) { // an old shrub gives its letters back to the heap
+    for (const g of s.letters) launch(g, s.x + rnd(-30, 30), s.ry - rnd(20, 120), { vx: rnd(-.04, .04), vy: rnd(-.05, 0) });
+  }
+
+  function dropPetal(s) {
+    if (!PETALS || !s.blooms.length || s.grow < s.maxD + 120) return;
+    const b = s.blooms[Math.floor(Math.random() * s.blooms.length)];
+    const phrase = expand('line'); phraseAt++; // each petal says a new line
+    const lines = []; let cur = '';
+    for (const w of phrase.split(' ')) { if (cur && (cur + ' ' + w).length > 18) { lines.push(cur); cur = w; } else cur = cur ? cur + ' ' + w : w; }
+    if (cur) lines.push(cur);
+    petals.push({ lines, x: b.x, y: b.y, vx: rnd(-.02, .02), vy: 0, rot: rnd(-1, 1), phase: rnd(0, 6), state: 'fall', t: 0 });
+    bell(phraseAt);
+  }
+  function crumble(p) { // a read petal falls apart into the heap
+    p.lines.join(' ').split('').forEach((ch, i) => { if (ch !== ' ') launch({ ch, h: 1 }, p.x + rnd(-30, 30), p.y + rnd(-8, 8), { vx: rnd(-.03, .03), vy: rnd(-.04, 0) }); });
+  }
+
+  // ---------- input ----------
+  const nearHeap = (x, y) => { const col = pileColAt(x); return y > surfaceY(col) - 28 && [col - 2, col - 1, col, col + 1, col + 2].some(q => pile[q] && pile[q].length); };
+  const outletsNear = x => { const c = Math.floor((x - bx) / cw), s = []; for (let q = c - 1; q <= c + 1; q++) if (q >= 0 && q < C && outlet[q]) s.push(q); return s; };
+  const inField = y => FIELD && y >= fieldTop - 6 && y <= fieldBottom;
+  const shrubAt = (x, y) => shrubs.find(s => Math.abs(x - s.x) < 90 && y < s.ry && y > s.ry - reachOf(s.letters.length) - 20);
+
+  cv.addEventListener('pointerdown', e => {
+    idle = 0;
+    if (ac && soundOn) ac.resume();
+    cv.setPointerCapture(e.pointerId);
+    ptr.x = e.clientX; ptr.y = e.clientY; ptr.travel = 0;
+    const { c, r } = cellAt(e.clientX, e.clientY);
+    if (inField(e.clientY)) { ptr.mode = 'rain'; return; }
+    if (inGrid(c, r) && r >= HR) { ptr.mode = 'press'; ptr.cell = { c, r }; return; }
+    if (nearHeap(e.clientX, e.clientY)) { ptr.mode = 'scoop'; scoopAcc = 0; return; }
+    const sh = PETALS && shrubAt(e.clientX, e.clientY);
+    if (sh) { sh.shake = 1; dropPetal(sh); return; }
+    const near = outletsNear(e.clientX);
+    if (e.clientY > textBottom() && near.length && e.clientY < surfaceY(pileColAt(e.clientX)) - 20) {
+      ptr.mode = 'plug'; near.forEach(q => plugCols.add(q)); blip(90, .12, .06, 'sine');
+    }
+  });
+
+  addEventListener('pointermove', e => {
+    const now = performance.now(), dt = Math.max(8, now - ptr.t);
+    const vx = (e.clientX - ptr.x) / dt, vy = (e.clientY - ptr.y) / dt;
+    const fromX = ptr.x, fromY = ptr.y;
+    ptr.travel += Math.hypot(e.clientX - ptr.x, e.clientY - ptr.y) || 0;
+    ptr.vx = vx; ptr.vy = vy; ptr.x = e.clientX; ptr.y = e.clientY; ptr.t = now;
+
+    if (ptr.mode === 'press' && ptr.travel > 6) ptr.mode = 'tear';
+    if (ptr.mode === 'tear') {
+      const a = cellAt(fromX, fromY), b = cellAt(e.clientX, e.clientY);
+      const n = Math.max(Math.abs(b.c - a.c), Math.abs(b.r - a.r), 1);
+      for (let s = 0; s <= n; s++) {
+        const c = Math.round(a.c + (b.c - a.c) * s / n), r = Math.round(a.r + (b.r - a.r) * s / n);
+        if (inGrid(c, r) && r >= HR) takeCell(c, r, true);
+      }
+    }
+    const sp = Math.hypot(vx, vy);
+    if (!ptr.mode && sp > 1.1 && sp < 8) {
+      wind += vx * .4;
+      const col = pileColAt(e.clientX); let n = 0;
+      for (let q = col - 3; q <= col + 3 && n < 6; q++) {
+        if (!pile[q] || !pile[q].length || e.clientY < surfaceY(q) - 50 || e.clientY > groundY + 20) continue;
+        if (Math.random() < .4) {
+          const pg = pile[q].pop(); dirty = true; n++;
+          launch(pg.g, q * cw, surfaceY(q), { vx: vx * .5 + rnd(-.05, .05), vy: -(.15 + Math.random() * .25) - Math.abs(vx) * .1, cap: true });
+        }
+      }
+      for (const s of shrubs) if (Math.abs(e.clientX - s.x) < 80 && e.clientY < s.ry && e.clientY > s.ry - 300) { s.shake = Math.min(1, s.shake + .2); if (Math.random() < .08) dropPetal(s); }
+    }
+    const { c, r } = cellAt(e.clientX, e.clientY);
+    cv.style.cursor = ptr.mode === 'scoop' ? 'grabbing'
+      : inField(e.clientY) ? 'pointer'
+      : inGrid(c, r) && r >= HR ? 'crosshair'
+      : nearHeap(e.clientX, e.clientY) ? 'grab'
+      : PETALS && shrubAt(e.clientX, e.clientY) ? 'pointer'
+      : e.clientY > textBottom() && outletsNear(e.clientX).length ? 'pointer' : 'default';
+  });
+
+  addEventListener('pointerup', () => {
+    if (ptr.mode === 'press') punch(ptr.cell.c, ptr.cell.r);
+    if (ptr.mode === 'scoop' && carried.length) {
+      const low = ptr.y > surfaceY(pileColAt(ptr.x)) - 110 && ptr.y > textBottom() + 30;
+      if (low && carried.length >= 4) { plant(carried.map(k => k.g), ptr.x); crunch(); } // set down low, it takes root
+      else for (const k of carried) launch(k.g, ptr.x + k.ox, ptr.y + k.oy, { vx: ptr.vx * .25 + rnd(-.03, .03), vy: ptr.vy * .25 - Math.random() * .05, cap: true });
+      carried = [];
+    }
+    if (ptr.mode === 'plug') plugCols.clear();
+    ptr.mode = null;
+  });
+
+  addEventListener('keydown', e => {
+    if (!howEl.hidden) return; // reading, not typing into the piece
+    idle = 0;
+    if (e.metaKey || e.ctrlKey || e.altKey || e.key.length !== 1 || e.key === ' ') return;
+    const x = ptr.x > 0 && ptr.x < W ? ptr.x : bx + Math.random() * C * cw;
+    launch({ ch: e.key, h: 1 }, x - cw / 2, FIELD ? fieldBottom : gy0 - lh, { vx: rnd(-.01, .01), vy: .05, cap: true });
+    tickSound();
+  });
+
+  document.getElementById('reset').onclick = () => { try { localStorage.removeItem(KEY_STATE); } catch (e) {} fresh(); seed(); dirty = false; };
+  addEventListener('resize', () => { layout(); fresh(); restore(); });
+
+  // ---------- loop ----------
+  let last = performance.now(), acc = 0, saveT = 0;
+  function frame(now) {
+    const dt = Math.min(40, now - last); last = now;
+    acc += dt;
+    while (acc > 45) { step(); acc -= 45; }
+    wind *= Math.pow(.997, dt);
+    idle += dt;
+    if (idle > 20000) { idle = 12000; autopilot(); } // then every ~8s while left alone
+    if (FIELD && ptr.mode !== 'rain' && reservoir.length) { // a light drizzle on its own
+      drizzleAcc += dt;
+      if (drizzleAcc > 900) { drizzleAcc = 0; launch({ ch: reservoir.shift(), h: 0 }, bx + Math.random() * C * cw, fieldBottom, { vy: .06, cap: true }); }
+    }
+
+    if (ptr.mode === 'scoop') {
+      scoopAcc += dt;
+      while (scoopAcc > 30 && carried.length < 160) {
+        scoopAcc -= 30;
+        const g = takeFromHeap(pileColAt(ptr.x));
+        if (!g) break;
+        g.h++;
+        const a = Math.random() * Math.PI * 2, rr = Math.random() * (4 + Math.sqrt(carried.length) * 3.2);
+        carried.push({ g, ox: Math.cos(a) * rr, oy: Math.sin(a) * rr * .7 });
+        if (carried.length % 3 === 0) crunch();
+      }
+    }
+
+    // the field rains while pressed, and the heap slowly evaporates back up into it
+    if (FIELD) {
+      if (ptr.mode === 'rain') {
+        rainAcc += dt;
+        while (rainAcc > 60) { rainAcc -= 60; const ch = reservoir.length ? reservoir.shift() : nextPoemChar(); launch({ ch, h: 0 }, ptr.x + rnd(-14, 14), fieldBottom, { vy: .08, cap: true }); }
+      }
+      evapAcc += dt;
+      if (evapAcc > 1400) {
+        evapAcc = 0;
+        const cols = pile.map((c, i) => c.length ? i : -1).filter(i => i >= 0);
+        if (cols.length) { const q = cols[Math.floor(Math.random() * cols.length)]; const pg = pile[q].pop(); dirty = true; vapour.push({ g: pg.g, x: q * cw, y: surfaceY(q), a: .6 }); }
+      }
+      for (const v of vapour) { v.y -= .05 * dt; v.x += Math.sin(v.y * .03) * .3; if (v.y < fieldBottom) { v.done = true; reservoir.push(v.g.ch); } }
+      vapour = vapour.filter(v => !v.done);
+    }
+
+    for (const p of parts) {
+      p.vy = Math.min(p.vy + .0011 * dt, .55);
+      p.vx *= Math.pow(.998, dt);
+      p.x += p.vx * dt; p.y += p.vy * dt; p.rot += p.vr * dt;
+      if (p.cap && p.vy > 0 && capture(p)) { p.dead = true; continue; }
+      const col = pileColAt(p.x);
+      if (p.y >= surfaceY(col) && p.y > textBottom()) { p.dead = true; settle(p.g, p.x); }
+      else if (p.x < -50 || p.x > W + 50) p.dead = true;
+    }
+    parts = parts.filter(p => !p.dead);
+
+    for (const s of shrubs) {
+      s.grow += dt * .12; s.shake *= Math.pow(.995, dt);
+      if (PETALS && s.grow > s.maxD + 120) { s.petalT -= dt; if (s.petalT < 0) { dropPetal(s); s.petalT = rnd(5000, 10000); } }
+    }
+    for (const p of petals) {
+      p.t += dt;
+      if (p.state === 'fall') {
+        p.phase += .002 * dt;
+        p.vy = Math.min(p.vy + .0002 * dt, .07);
+        p.vx += (Math.sin(p.phase) * .00012 + wind * .00001) * dt; p.vx *= Math.pow(.996, dt);
+        p.x += p.vx * dt; p.y += p.vy * dt;
+        p.rot += (Math.sin(p.phase * .8) * .5 - p.rot) * Math.min(1, .002 * dt);
+        if (p.y > surfaceY(pileColAt(p.x)) - 14) { p.state = 'land'; p.t = 0; }
+      } else {
+        p.rot += (0 - p.rot) * Math.min(1, .004 * dt);
+        if (p.t > 6500) { p.dead = true; crumble(p); }
+      }
+    }
+    petals = petals.filter(p => !p.dead);
+
+    if (hiss) hiss.gain.setTargetAtTime(soundOn ? Math.min(.05, parts.length * .0015) : 0, ac.currentTime, .1);
+    saveT += dt;
+    if (dirty && saveT > 2500) { save(); dirty = false; saveT = 0; }
+    draw(now);
+    requestAnimationFrame(frame);
+  }
+
+  // untouched letters are typewriter; letters a hand has moved turn italic serif
+  function glyph(g, x, y, rot, colour) {
+    const f = g.h ? F1 : F0;
+    if (ctx.font !== f) ctx.font = f;
+    ctx.fillStyle = colour || (g.h ? HANDLED : INK);
+    if (!rot) { ctx.fillText(g.ch, x, y); return; }
+    ctx.save(); ctx.translate(x + cw / 2, y + lh / 2); ctx.rotate(rot); ctx.fillText(g.ch, -cw / 2, -lh / 2); ctx.restore();
+  }
+
+  function draw(now) {
+    ctx.fillStyle = PAPER; ctx.fillRect(0, 0, W, H);
+    ctx.textBaseline = 'top';
+
+    // the field: the poem as water, rippling, pushed by the cursor
+    if (FIELD) {
+      ctx.fillStyle = INK; ctx.globalAlpha = .38; ctx.font = F0;
+      const rows = 5, step = lh * .9;
+      for (let r = 0; r < rows; r++) {
+        const y0 = fieldTop + r * step, wave = r % 2 === 1;
+        ctx.globalAlpha = wave ? .26 : .38;
+        for (let i = 0, x = -((r * 23) % 40); x < W; i++, x += cw) {
+          const ch = wave ? '~ ^~ ~~ ^ ~'[(i + Math.floor(now / 400)) % 11] : TEXT[(i + r * 61 + Math.floor(now / 900)) % TEXT.length];
+          if (ch === ' ') continue;
+          let y = y0 + Math.sin(x * .018 + now * .0016 + r) * 3 + Math.sin(x * .05 - now * .0011) * 1.5;
+          const dx = x - ptr.x, dy = y - ptr.y, d = Math.hypot(dx, dy);
+          if (d < 80) y += dy / (d + 1) * (80 - d) * .25;
+          ctx.fillText(ch, x, y);
+        }
+      }
+      ctx.globalAlpha = 1;
+      for (const v of vapour) { ctx.globalAlpha = .55 * Math.min(1, (v.y - fieldBottom) / 80); glyph(v.g, v.x, v.y, 0, VAPOUR); }
+      ctx.globalAlpha = 1;
+    }
+
+    // shrubs, behind the text: letters ride along their strands
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    for (const s of shrubs) {
+      const sw = (d) => (Math.sin(now / 1500 + s.x) * .3 + wind * .3 + s.shake * Math.sin(now / 60)) * Math.pow(d / s.maxD, 1.5) * 18;
+      ctx.fillStyle = LEAF; ctx.strokeStyle = LEAF; ctx.lineWidth = 1.1; ctx.lineCap = 'round';
+      ctx.globalAlpha = .7; ctx.font = F0;
+      ['\\', '|', '/'].forEach((ch, i) => ctx.fillText(ch, s.x + (i - 1) * cw, s.ry + lh * .55));
+      let font = '';
+      for (const g of s.glyphs) {
+        if (g.d > s.grow) continue;
+        const L = g.loose, drift = L * L;
+        const x = g.x + sw(g.d) + drift * (Math.cos(g.seed) * 14 + Math.sin(now * .0009 + g.seed) * 6);
+        const y = g.y + drift * (Math.sin(g.seed) * 8 - 6 + Math.cos(now * .0011 + g.seed) * 4);
+        ctx.globalAlpha = .92 - L * .45;
+        if (g.ch === '.') { ctx.beginPath(); ctx.arc(x, y, 1.3, 0, Math.PI * 2); ctx.fill(); continue; }
+        if (g.ch === '-') { const c = Math.cos(g.ang) * 3.5, si = Math.sin(g.ang) * 3.5; ctx.beginPath(); ctx.moveTo(x - c, y - si); ctx.lineTo(x + c, y + si); ctx.stroke(); continue; }
+        const f = `italic ${g.size.toFixed(1)}px "EB Garamond", Georgia, serif`;
+        if (f !== font) { ctx.font = font = f; }
+        ctx.save(); ctx.translate(x, y); ctx.rotate(g.ang + drift * Math.sin(now * .001 + g.seed) * 1.2); ctx.fillText(g.ch, 0, 0); ctx.restore();
+      }
+      for (const b of s.blooms) {
+        const age = (s.grow - b.d - 20) / 90; if (age <= 0) continue;
+        if (!b.rung) { b.rung = 1; bell(s.rung++); }
+        const op = Math.min(1, age);
+        ctx.fillStyle = `rgb(${BLOOM})`;
+        for (const [px, py, pr, pa] of b.pts) { ctx.globalAlpha = pa * op; ctx.beginPath(); ctx.arc(b.x + sw(b.d) + px * op, b.y + py * op, pr, 0, Math.PI * 2); ctx.fill(); }
+      }
+      ctx.globalAlpha = 1;
+    }
+    ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+
+    // the paragraph
+    ctx.font = F0;
+    for (const pass of [0, 1])
+      for (let r = 0; r < ROWS; r++) for (let c = 0; c < C; c++) {
+        const g = grid[r * C + c];
+        if (!g || g.ch === ' ' || (g.h ? 1 : 0) !== pass) continue;
+        glyph(g, bx + c * cw, gy0 + r * lh, 0);
+      }
+    for (const p of parts) glyph(p.g, p.x, p.y, p.rot);
+    ctx.font = F0; ctx.fillStyle = INK; ctx.globalAlpha = .22; // typed sediment under the heap
+    for (let c = 0; c < pileCols; c++) ctx.fillText('_.,-_:._,.'[(c * 7) % 10], c * cw, groundY + lh * .35);
+    ctx.globalAlpha = 1;
+    for (let c = 0; c < pileCols; c++) {
+      const col = pile[c];
+      for (let k = 0; k < col.length; k++) glyph(col[k].g, c * cw + col[k].jx, groundY - k * lh * .62 + col[k].jy - lh / 2, col[k].rot);
+    }
+
+    // petals: readable while they fall and for a moment after they land
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = `italic 14px "EB Garamond", Georgia, serif`;
+    for (const p of petals) {
+      ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.rot);
+      ctx.globalAlpha = p.state === 'land' ? Math.max(0, 1 - Math.max(0, p.t - 5000) / 1500) : Math.min(1, p.t / 400);
+      const sy = p.state === 'fall' ? .55 + .45 * Math.abs(Math.cos(p.phase * .7)) : 1;
+      ctx.scale(1, sy);
+      ctx.fillStyle = PETAL;
+      p.lines.forEach((ln, i) => ctx.fillText(ln, 0, (i - (p.lines.length - 1) / 2) * 15));
+      ctx.restore();
+    }
+    ctx.globalAlpha = 1; ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+
+    for (let i = 0; i < carried.length; i++) {
+      const k = carried[i];
+      glyph(k.g, ptr.x + k.ox + Math.sin(now * .03 + i) * .8, ptr.y + k.oy + Math.cos(now * .027 + i) * .8, (i % 7 - 3) * .2);
+    }
+    ctx.fillStyle = INK;
+    if (plugCols.size) {
+      const cs = [...plugCols], x0 = bx + Math.min(...cs) * cw - 3, x1 = bx + (Math.max(...cs) + 1) * cw + 3, y = textBottom() + 2;
+      ctx.beginPath(); ctx.roundRect ? ctx.roundRect(x0, y, x1 - x0, 7, 4) : ctx.rect(x0, y, x1 - x0, 7); ctx.fill();
+    }
+  }
+
+  // the page starts mid-cycle, so every stage is visible at once
+  function seed() {
+    punch(Math.floor(C * (.3 + Math.random() * .4)), HR + 2);
+    const tail = (expand('line') + expand('line')).replace(/[^A-Za-z]/g, '');
+    const letters = tail.split('').map(ch => ({ ch, h: 1 }));
+    shrubs = []; plant(letters, Math.max(180, bx * .55));
+  }
+  // left alone, the page makes a gesture of its own now and then
+  function autopilot() {
+    const heap = pile.reduce((a, c) => a + c.length, 0), r = Math.random();
+    if (heap > 30 && r < .4) {
+      const take = [];
+      for (let i = 0; i < 24; i++) { const g = takeFromHeap(pileColAt(W / 2 + (Math.random() - .5) * C * cw * .6)); if (g) { g.h++; take.push(g); } }
+      const side = Math.random() < .5 ? rnd(40, Math.max(60, bx - 40)) : rnd(Math.min(W - 60, bx + C * cw + 40), W - 40);
+      if (take.length >= 4) plant(take, side);
+    } else if (PETALS && shrubs.length && r < .7) {
+      const s = shrubs[Math.floor(Math.random() * shrubs.length)]; s.shake = 1; dropPetal(s);
+    } else {
+      const c = Math.floor(Math.random() * C);
+      if (!outlet[c]) punch(c, HR + Math.floor(Math.random() * R * .6));
+    }
+  }
+
+  const start = () => {
+    layout(); fresh(); restore(); seed();
+    requestAnimationFrame(t => { last = t; frame(t); });
+  };
+  Promise.race([
+    Promise.all([document.fonts.load('16px "Courier Prime"'), document.fonts.load('italic 18px "EB Garamond"')]),
+    new Promise(r => setTimeout(r, 1500)),
+  ]).then(start, start);
+}
+</script>
+</body>
+</html>

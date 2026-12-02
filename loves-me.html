@@ -1,0 +1,365 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Loves Me</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital@0;1&family=Space+Mono&display=swap" rel="stylesheet">
+<script>try{if(localStorage.getItem("tam.theme")==="paper")document.documentElement.dataset.theme="paper"}catch(e){}</script>
+<style>
+  /* theme: after cguti.xyz. White serif on deep ultramarine; [paper] is the alternative */
+  :root { --bg: #000758; --ink: #ffffff; --faint: rgba(255,255,255,.3); --link: #ffffff;
+          --serif: et-book, "EB Garamond", Palatino, "Palatino Linotype", Georgia, serif;
+          --mono: "Departure Mono", "Space Mono", ui-monospace, monospace; }
+  :root[data-theme=paper] { --bg: #f7f6f2; --ink: #141414; --faint: rgba(20,20,20,.25); --link: #0000ee; }
+  .ui { position: fixed; bottom: 16px; font: 12px var(--mono); color: var(--link); background: none; border: 0; padding: 0; text-decoration: none; cursor: pointer; }
+  .ui:hover { background: var(--ink); color: var(--bg); }
+
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink); overflow: hidden; }
+  body { font: 400 10.5px/11px var(--serif); -webkit-font-smoothing: antialiased; }
+  #stage { position: fixed; inset: 0; touch-action: none; }
+
+  .petal { position: absolute; left: 0; top: 0; transform-origin: 0 0; will-change: transform; }
+  .petal .l { position: absolute; white-space: nowrap; text-align: center; transition: opacity .9s ease; }
+  .petal.on { opacity: .8; cursor: pointer; }
+  .petal.on:hover { opacity: 1; }
+  .petal.landed { transition: opacity 2.4s ease; }
+  .petal.buried { opacity: .22; }
+  .petal.buried:hover { opacity: 1; transition: opacity .3s; }
+
+  .core span, .stem span { position: absolute; left: 0; top: 0; pointer-events: none; transform-origin: 0 0; }
+  .stem span { font-size: 12px; }
+
+  #again { right: 22px; display: none; }
+  #sound { left: 22px; }
+  @media (prefers-reduced-motion: reduce) { .petal .l { transition: none; } }
+</style>
+</head>
+<body>
+<div id="stage" aria-label="A flower made of overlapping text. Click a petal to let it fall."></div>
+<a id="again" class="ui" href="#">[another flower]</a>
+<button id="sound" class="ui">[sound on]</button>
+
+<script>
+{
+  // ---------------------------------------------------------------
+  // Text. Stand-in content: the old petal game.
+  // To use your own words instead, set PETAL_LINES to an array of
+  // lines; each petal carries one, and you read it once it falls.
+  // ---------------------------------------------------------------
+
+  // ---------- the cycle: what the other pages left behind in this browser ----------
+  // field -> running away -> forsythia -> loves me -> field. Same letters all the way round.
+  const CYCLE = (() => { try { return Object.assign({ grown: [], fallen: [] }, JSON.parse(localStorage.getItem('tam.cycle'))); } catch (e) { return { grown: [], fallen: [] }; } })();
+  const cycleSave = () => { try { localStorage.setItem('tam.cycle', JSON.stringify(CYCLE)); } catch (e) {} };
+  // Petals carry the words grown in forsythia; with none yet, the old petal game.
+  const PETAL_LINES = CYCLE.grown.length ? CYCLE.grown.slice(-12) : null;
+  const BLOOM = 'loves me loves me not';
+  const STEM = 'loves me, loves me not, ';
+
+  const stage = document.getElementById('stage');
+  const again = document.getElementById('again');
+
+  // ---------- sound: a soft tone as each petal lands, a breath of air when one blows away ----------
+  let ac = null, soundOn = false;
+  const soundBtn = document.getElementById('sound');
+  soundBtn.onclick = () => {
+    if (!ac) ac = new (window.AudioContext || window.webkitAudioContext)();
+    soundOn = !soundOn; ac.resume(); soundBtn.textContent = soundOn ? '[sound off]' : '[sound on]';
+  };
+  function chime(k) {
+    if (!soundOn || !ac) return;
+    const t = ac.currentTime, f = k % 2 ? 392 : 523.25; // two notes: loves me, loves me not
+    for (const [mul, gain] of [[1, .05], [2.01, .012], [3, .006]]) {
+      const o = ac.createOscillator(), g = ac.createGain();
+      o.type = 'sine'; o.frequency.value = f * mul;
+      g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(gain, t + .02); g.gain.exponentialRampToValueAtTime(.0001, t + 2.2);
+      o.connect(g).connect(ac.destination); o.start(t); o.stop(t + 2.3);
+    }
+  }
+  function whoosh() {
+    if (!soundOn || !ac) return;
+    const t = ac.currentTime, n = ac.sampleRate * .8, buf = ac.createBuffer(1, n, ac.sampleRate), d = buf.getChannelData(0);
+    for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.sin(Math.PI * i / n);
+    const src = ac.createBufferSource(), bp = ac.createBiquadFilter(), g = ac.createGain();
+    src.buffer = buf; bp.type = 'bandpass'; bp.frequency.setValueAtTime(600, t); bp.frequency.exponentialRampToValueAtTime(2400, t + .7);
+    g.gain.value = .12; src.connect(bp).connect(g).connect(ac.destination); src.start(t);
+  }
+
+  // ---------- participation: the flower remembers which petals have fallen ----------
+  // Locally that is your own visits to this link. Shared, every reader would pluck the same flower.
+  const memKey = () => 'loves-me.' + seed;
+  function recall() { try { return JSON.parse(localStorage.getItem(memKey())) || []; } catch (e) { return []; } }
+  function remember(p) { try { const a = recall(); a.push([p.idx, p.blown ? 1 : 0]); localStorage.setItem(memKey(), JSON.stringify(a)); } catch (e) {} }
+  const LH = 11, FONT = '400 10.5px "EB Garamond"';
+  const mctx = document.createElement('canvas').getContext('2d');
+  const measure = s => { mctx.font = FONT; return mctx.measureText(s).width; };
+
+  // seeded random, so a URL is a flower
+  function rng(str) {
+    let h = 1779033703 ^ str.length;
+    for (let i = 0; i < str.length; i++) { h = Math.imul(h ^ str.charCodeAt(i), 3432918353); h = h << 13 | h >>> 19; }
+    let a = h >>> 0;
+    return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+  }
+  const newSeed = () => Math.random().toString(36).slice(2, 8);
+  const angDiff = (a, b) => { let d = (b - a) % (2 * Math.PI); if (d > Math.PI) d -= 2 * Math.PI; if (d < -Math.PI) d += 2 * Math.PI; return d; };
+
+  // petal outline: t runs from the tip (0) to the base (1)
+  const shape = (t, a, b) => Math.max(0.1 * t, Math.pow(Math.sin(Math.PI * Math.pow(t, a)), b));
+
+  // fill a petal's outline with lines of text; local origin is the petal's centroid
+  function fill(p, text, start) {
+    const words = text.split(/\s+/);
+    let wi = start || 0;
+    const n = Math.max(3, Math.floor(p.len / LH)), out = [];
+    p.bottom = 0;
+    for (let i = 0; i < n; i++) {
+      const t = (i + .5) / n, w = 2 * p.wid * shape(t, p.a, p.b);
+      if (w < 6) continue;
+      let s = '';
+      for (let g = 0; g < 80; g++) {
+        const wd = words[wi % words.length], c = s ? s + ' ' + wd : wd;
+        if (measure(c) <= w) { s = c; wi++; } else break;
+      }
+      if (!s) { // too narrow for a word: break it, as in a justified column
+        const wd = words[wi % words.length]; let k = 1;
+        while (k < wd.length && measure(wd.slice(0, k + 1)) <= w) k++;
+        s = wd.slice(0, k); wi++;
+      }
+      const d = document.createElement('div');
+      d.className = 'l'; d.textContent = s;
+      d.style.cssText = `left:${(-w / 2).toFixed(1)}px;top:${(i * LH - p.len * .45).toFixed(1)}px;width:${w.toFixed(1)}px`;
+      p.bottom = i * LH - p.len * .45 + LH;
+      out.push(d);
+    }
+    return out;
+  }
+
+  let petals = [], fallen = 0, landed = [], seed = '', W = 0, H = 0, cx = 0, cy = 0, groundY = 0, len = 0, done = false, wiltT = 0;
+
+  function place() {
+    W = innerWidth; H = innerHeight;
+    cx = W / 2; cy = H * .32; groundY = H - 22;
+  }
+
+  function grow(s) {
+    seed = s; stage.innerHTML = ''; petals = []; landed = []; fallen = 0; done = false;
+    again.style.display = 'none';
+    place();
+    const r = rng(seed);
+    len = Math.min(W * .22, H * .21, 240);
+    const a = .5 + r() * .4, b = .6 + r() * .9, widF = .22 + r() * .14;
+    const layers = [
+      { n: 7 + Math.floor(r() * 4), L: 1, off: 0 },
+      { n: 6 + Math.floor(r() * 3), L: .8, off: .5 },
+      { n: 5 + Math.floor(r() * 2), L: .58, off: .25 },
+    ];
+    if (r() < .5) layers.push({ n: 4 + Math.floor(r() * 2), L: .4, off: .75 });
+
+    let idx = 0;
+    layers.forEach((ly, li) => {
+      for (let i = 0; i < ly.n; i++) {
+        const p = {
+          idx: idx++, layer: li,
+          ang: (i + ly.off + (r() - .5) * .3) / ly.n * Math.PI * 2 + li * 2.39996,
+          len: len * ly.L * (.9 + r() * .2), a, b, wid: 0,
+          r0: len * .06,
+          hold: (.45 + li * .5) * (.6 + r() * .8), loose: 0, wob: 0, wv: 0,
+          state: 'on', x: 0, y: 0, rot: 0, s: 1, sy: 1,
+        };
+        p.wid = p.len * widF * (.88 + r() * .24);
+        const el = document.createElement('div');
+        el.className = 'petal on'; el.style.zIndex = 10 + li;
+        el.append(...fill(p, PETAL_LINES ? PETAL_LINES[p.idx % PETAL_LINES.length] : BLOOM, Math.floor(r() * 6)));
+        el._p = p; p.el = el;
+        stage.append(el); petals.push(p);
+      }
+    });
+
+    // the heart: single letters on a sunflower spiral
+    const core = document.createElement('div'); core.className = 'core'; core.style.zIndex = 30;
+    const chars = (PETAL_LINES ? PETAL_LINES.join('') : BLOOM).replace(/\s/g, '');
+    const N = 150, rad = len * .16;
+    for (let i = 0; i < N; i++) {
+      const sp = document.createElement('span'), th = i * 2.39996, rr = rad * Math.sqrt(i / N);
+      sp.textContent = chars[i % chars.length];
+      sp.dataset.x = rr * Math.cos(th); sp.dataset.y = rr * Math.sin(th); sp.dataset.th = th;
+      sp.style.fontSize = (5 + 5 * (i / N)).toFixed(1) + 'px';
+      core.append(sp);
+    }
+    stage.append(core);
+
+    // stem: one letter after another, down to the ground
+    const stem = document.createElement('div'); stem.className = 'stem'; stem.style.zIndex = 1;
+    stage.append(stem);
+    layoutStatic();
+    wiltT = 30000 + Math.random() * 30000;
+    for (const [idx, blown] of recall()) {
+      const p = petals[idx]; if (!p || p.state !== 'on') continue;
+      p.restoring = true;
+      if (blown) { detach(p, { blown: true, vx: 0, vy: 0 }); p.state = 'gone'; p.el.remove(); }
+      else { detach(p); p.instant = true; }
+      p.restoring = false;
+    }
+  }
+
+  function layoutStatic() {
+    for (const sp of stage.querySelectorAll('.core span'))
+      sp.style.transform = `translate(${(cx + +sp.dataset.x).toFixed(1)}px,${(cy + +sp.dataset.y - 5).toFixed(1)}px) rotate(${(+sp.dataset.th + Math.PI / 2).toFixed(2)}rad)`;
+    const stem = stage.querySelector('.stem'); if (!stem) return;
+    stem.innerHTML = '';
+    let k = 0;
+    for (let y = cy + len * .2; y < groundY; y += 11, k++) {
+      const sp = document.createElement('span');
+      sp.textContent = STEM[k % STEM.length];
+      sp.style.transform = `translate(${(cx - 3 + Math.sin(y * .011) * 7).toFixed(1)}px,${y.toFixed(1)}px)`;
+      stem.append(sp);
+    }
+  }
+
+  // ---------- falling ----------
+  function detach(p, o = {}) {
+    if (p.state !== 'on') return;
+    p.state = 'fall';
+    const k = fallen++;
+    p.k = k;
+    const text = PETAL_LINES ? PETAL_LINES[p.idx % PETAL_LINES.length] : (k % 2 ? 'loves me not' : 'loves me');
+    p.el.classList.remove('on');
+    p.el.style.zIndex = 100 + k;
+    // the petal's text settles into what it was saying
+    const old = [...p.el.children], fresh = fill(p, text, 0);
+    fresh.forEach(d => d.style.opacity = 0);
+    p.el.append(...fresh);
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      old.forEach(d => d.style.opacity = 0);
+      fresh.forEach(d => d.style.opacity = 1);
+    }));
+    setTimeout(() => old.forEach(d => d.remove()), 1000);
+
+    p.blown = !!o.blown;
+    if (!p.restoring) { remember(p); if (p.blown) whoosh(); }
+    p.vx = o.vx ?? Math.sin(p.rot) * .03;
+    p.vy = o.vy ?? -.03;
+    p.phase = Math.random() * 6;
+    p.y0 = p.y;
+    // a place on the ground: alternate sides of the stem, outward, then a row higher
+    const side = k % 2 ? 1 : -1, gap = len * .62, j = k >> 1;
+    const perSide = Math.max(1, Math.floor((W / 2 - gap * .5) / gap));
+    p.landX = cx + side * (.8 + j % perSide) * gap + (Math.random() - .5) * gap * .25;
+    p.row = Math.floor(j / perSide);
+    p.landRot = (Math.random() - .5) * .3;
+    p.landS = Math.min(1.3, (len * 1.05) / p.len);
+  }
+
+  function land(p) {
+    p.state = 'landed';
+    p.el.classList.add('landed');
+    for (const q of landed) q.el.classList.add('buried');
+    landed.push(p);
+  }
+
+  // ---------- input ----------
+  const ptr = { x: -1e4, y: -1e4, t: 0 };
+  stage.addEventListener('pointerdown', e => {
+    const el = e.target.closest('.petal');
+    if (el && el._p.state === 'on') detach(el._p);
+  });
+  addEventListener('pointermove', e => {
+    const now = performance.now(), dt = Math.max(8, now - ptr.t);
+    const vx = (e.clientX - ptr.x) / dt, vy = (e.clientY - ptr.y) / dt;
+    ptr.x = e.clientX; ptr.y = e.clientY; ptr.t = now;
+    const sp = Math.hypot(vx, vy);
+    if (sp > 6) return; // the first move after entering the window
+    for (const p of petals) {
+      if (p.state !== 'on') continue;
+      const reach = p.len * .75, d = Math.hypot(ptr.x - p.x, ptr.y - p.y);
+      if (d > reach) continue;
+      const f = 1 - d / reach;
+      p.wv += (vx * Math.cos(p.rot) + vy * Math.sin(p.rot)) * f * .0007;
+      if (sp > .9) {
+        p.loose += (sp - .9) * f * .12;
+        if (p.loose > p.hold) detach(p, { blown: true, vx: vx * .55, vy: vy * .55 - .05 });
+      }
+    }
+  });
+  addEventListener('resize', () => { place(); layoutStatic(); });
+  addEventListener('hashchange', () => { const s = location.hash.slice(1); if (s && s !== seed) grow(s); });
+  again.addEventListener('click', e => { e.preventDefault(); const s = newSeed(); location.hash = s; });
+
+  // ---------- loop ----------
+  let last = performance.now();
+  function frame(now) {
+    const dt = Math.min(40, now - last); last = now;
+    const breeze = Math.sin(now / 2600) * .012 + Math.sin(now / 1700) * .005;
+    let busy = false;
+
+    for (const p of petals) {
+      if (p.state === 'on') {
+        busy = true;
+        p.wv += -p.wob * .0006 * dt;
+        p.wv *= Math.pow(.993, dt);
+        p.wob += p.wv * dt;
+        p.loose = Math.max(0, p.loose - .0008 * dt);
+        const ang = p.ang + breeze * (1 + p.layer * .3) + p.wob;
+        const d = p.r0 + p.len * .55;
+        p.x = cx + Math.sin(ang) * d; p.y = cy - Math.cos(ang) * d; p.rot = ang;
+      } else if (p.state === 'fall') {
+        busy = true;
+        p.phase += .0021 * dt;
+        if (p.blown) {
+          p.vy = Math.min(p.vy + .00025 * dt, .3);
+          p.x += p.vx * dt; p.y += p.vy * dt;
+          p.rot += .002 * dt * Math.sign(p.vx || 1);
+          p.sy = .3 + .7 * Math.abs(Math.cos(p.phase * 1.3));
+          if (p.x < -400 || p.x > W + 400 || p.y > H + 400 || p.y < -400) { p.state = 'gone'; p.el.remove(); }
+        } else {
+          const landY = groundY - p.bottom * p.landS - p.row * len * .3 - Math.random() * 3;
+          const prog = Math.max(0, Math.min(1, (p.y - p.y0) / Math.max(1, landY - p.y0)));
+          p.vy = Math.min(p.vy + .00022 * dt, .085);
+          p.vx += ((p.landX - p.x) * .00002 + Math.sin(p.phase) * .00012) * dt;
+          p.vx *= Math.pow(.996, dt);
+          p.x += p.vx * dt; p.y += p.vy * dt;
+          const target = p.landRot + Math.sin(p.phase * .8) * .45 * (1 - prog);
+          p.rot += angDiff(p.rot, target) * Math.min(1, .0022 * dt);
+          p.sy = 1 - (1 - prog) * .6 * Math.abs(Math.sin(p.phase * .6));
+          p.s += ((1 + (p.landS - 1) * prog) - p.s) * Math.min(1, .003 * dt);
+          if (p.instant) { p.y = landY; p.x = p.landX; p.rot = p.landRot; p.s = p.landS; p.sy = 1; }
+          if (p.y >= landY) {
+            p.y = landY;
+            if (!p.instant) { chime(p.k); CYCLE.fallen = CYCLE.fallen.concat(p.verdict).slice(-40); cycleSave(); }
+            land(p);
+          }
+        }
+      } else if (p.state === 'landed') {
+        p.rot += angDiff(p.rot, p.landRot) * Math.min(1, .004 * dt);
+        p.sy += (1 - p.sy) * Math.min(1, .006 * dt);
+        p.s += (p.landS - p.s) * Math.min(1, .004 * dt);
+      }
+      if (p.state !== 'gone')
+        p.el.style.transform = `translate(${p.x.toFixed(1)}px,${p.y.toFixed(1)}px) rotate(${p.rot.toFixed(3)}rad) scale(${p.s.toFixed(3)},${(p.s * p.sy).toFixed(3)})`;
+    }
+
+    // left alone, the flower lets go of a petal now and then
+    wiltT -= dt;
+    if (wiltT <= 0) {
+      const on = petals.filter(p => p.state === 'on').sort((a, b) => a.layer - b.layer || a.hold - b.hold);
+      if (on.length) detach(on[0]);
+      wiltT = 30000 + Math.random() * 40000;
+    }
+
+    if (!busy && petals.length && !done) { done = true; setTimeout(() => again.style.display = 'block', 1800); }
+    requestAnimationFrame(frame);
+  }
+
+  // ---------- start ----------
+  let s = location.hash.slice(1);
+  if (!/^[\w-]{1,40}$/.test(s)) { s = newSeed(); try { history.replaceState(null, '', '#' + s); } catch (e) {} }
+  const start = () => { grow(s); requestAnimationFrame(t => { last = t; frame(t); }); };
+  Promise.race([document.fonts.load(FONT), new Promise(r => setTimeout(r, 1500))]).then(start, start);
+}
+</script>
+</body>
+</html>

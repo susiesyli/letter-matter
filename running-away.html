@@ -1,0 +1,413 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Running Away</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Courier+Prime&family=EB+Garamond:ital@0;1&family=Space+Mono&display=swap" rel="stylesheet">
+<script>try{if(localStorage.getItem("tam.theme")==="paper")document.documentElement.dataset.theme="paper"}catch(e){}</script>
+<style>
+  /* theme: after cguti.xyz. White serif on deep ultramarine; [paper] is the alternative */
+  :root { --bg: #000758; --ink: #ffffff; --faint: rgba(255,255,255,.3); --link: #ffffff;
+          --serif: et-book, "EB Garamond", Palatino, "Palatino Linotype", Georgia, serif;
+          --mono: "Departure Mono", "Space Mono", ui-monospace, monospace; }
+  :root[data-theme=paper] { --bg: #f7f6f2; --ink: #141414; --faint: rgba(20,20,20,.25); --link: #0000ee; }
+  .ui { position: fixed; bottom: 16px; font: 12px var(--mono); color: var(--link); background: none; border: 0; padding: 0; text-decoration: none; cursor: pointer; }
+  .ui:hover, .ui[aria-expanded=true] { background: var(--ink); color: var(--bg); }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink); overflow: hidden; }
+  canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+  #sound { left: 22px; }
+  #how-btn { right: 130px; }
+  #reset { right: 22px; }
+  #how { position: fixed; right: 22px; bottom: 44px; margin: 0; padding: 0; list-style: none; font: 12px/1.9 var(--mono); color: var(--ink); text-align: right; }
+  #how[hidden] { display: none; }
+  #how b { font-weight: 400; background: var(--ink); color: var(--bg); padding: 0 3px; }
+</style>
+</head>
+<body>
+<canvas id="c" aria-label="A paragraph of text that drains like an hourglass. Click to open a hole, drag to tear, hold under a hole to plug it, scoop the heap and pour it back, sweep to blow it, type to add letters."></canvas>
+<button id="sound" class="ui">[sound on]</button>
+<button id="how-btn" class="ui" aria-expanded="false" aria-controls="how">[how]</button>
+<button id="reset" class="ui">[start again]</button>
+<ul id="how" hidden>
+  <li><b>click</b> the text to open a hole</li>
+  <li><b>drag</b> across it to tear it</li>
+  <li><b>hold</b> just under a hole to plug it</li>
+  <li><b>press into the heap and drag</b> to scoop a handful; let go to pour it back</li>
+  <li><b>sweep fast</b> over the heap to blow it</li>
+  <li><b>type</b> to drop in letters of your own</li>
+</ul>
+
+<script>
+{
+  // Stand-in text: Percy Bysshe Shelley, "Ozymandias" (1818), public domain.
+  const TEXT = "I met a traveller from an antique land, who said: Two vast and trunkless legs of stone stand in the desert. Near them, on the sand, half sunk a shattered visage lies, whose frown, and wrinkled lip, and sneer of cold command, tell that its sculptor well those passions read which yet survive, stamped on these lifeless things, the hand that mocked them, and the heart that fed; and on the pedestal, these words appear: My name is Ozymandias, King of Kings; look on my Works, ye Mighty, and despair! Nothing beside remains. Round the decay of that colossal Wreck, boundless and bare the lone and level sands stretch far away.";
+  const css = getComputedStyle(document.documentElement);
+  const INK = css.getPropertyValue('--ink').trim(), PAPER = css.getPropertyValue('--bg').trim(), FAINT = css.getPropertyValue('--faint').trim();
+  const KEY_HOLES = 'running-away.v1', KEY_STATE = 'running-away.state.v2';
+  const HR = 7; // empty rows above the paragraph, where poured and typed letters land
+
+  // ---------- the cycle: what the other pages left behind in this browser ----------
+  // field -> running away -> forsythia -> loves me -> field. Same letters all the way round.
+  const CYCLE = (() => { try { return Object.assign({ grown: [], fallen: [] }, JSON.parse(localStorage.getItem('tam.cycle'))); } catch (e) { return { grown: [], fallen: [] }; } })();
+  const cycleSave = () => { try { localStorage.setItem('tam.cycle', JSON.stringify(CYCLE)); } catch (e) {} };
+
+  const cv = document.getElementById('c'), ctx = cv.getContext('2d');
+  const soundBtn = document.getElementById('sound'), howBtn = document.getElementById('how-btn'), howEl = document.getElementById('how');
+
+  let W, H, dpr, FS, cw, lh, C, R, ROWS, bx, gy0, groundY, F0, F1;
+  let grid, moved, outlet, parts = [], pile, pileCols, tick = 0, dirty = false, oldHoles = [];
+  let carried = [], plugCols = new Set(), scoopAcc = 0;
+  const ptr = { x: -1e4, y: -1e4, t: 0, vx: 0, vy: 0, mode: null, cell: null, travel: 0 };
+  const rnd = (a, b) => a + Math.random() * (b - a);
+
+  // ---------- sound ----------
+  let ac = null, hiss = null, soundOn = false;
+  function startAudio() {
+    ac = new (window.AudioContext || window.webkitAudioContext)();
+    const len = ac.sampleRate * 2, buf = ac.createBuffer(1, len, ac.sampleRate), d = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+    const src = ac.createBufferSource(); src.buffer = buf; src.loop = true;
+    const bp = ac.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 5200; bp.Q.value = .7;
+    hiss = ac.createGain(); hiss.gain.value = 0;
+    src.connect(bp).connect(hiss).connect(ac.destination); src.start();
+  }
+  function blip(freq, dur, vol, type = 'triangle') {
+    if (!soundOn || !ac) return;
+    const o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime;
+    o.type = type; o.frequency.value = freq;
+    g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.0001, t + dur);
+    o.connect(g).connect(ac.destination); o.start(t); o.stop(t + dur + .01);
+  }
+  const tickSound = () => blip(rnd(1800, 3400), .05, .022);
+  const crunch = () => blip(rnd(140, 260), .07, .05, 'square');
+  soundBtn.onclick = () => {
+    if (!ac) startAudio();
+    soundOn = !soundOn; ac.resume();
+    soundBtn.textContent = soundOn ? '[sound off]' : '[sound on]';
+  };
+  howBtn.onclick = () => { howEl.hidden = !howEl.hidden; howBtn.setAttribute('aria-expanded', !howEl.hidden); };
+
+  // ---------- layout: one grid for the paragraph and the air above it ----------
+  // justified lines of grains; words marked h=1 have been handled before (they came back round the cycle)
+  function justify(words, C) {
+    const lines = []; let cur = [];
+    const len = a => a.map(x => x.w).join(' ').length;
+    for (const w of words) {
+      if (cur.length && len([...cur, w]) > C) { lines.push(cur); cur = []; }
+      cur.push(w);
+    }
+    if (cur.length) lines.push(cur);
+    const sp = () => ({ ch: ' ', h: 0 });
+    return lines.map((ln, li) => {
+      const out = [], last = li === lines.length - 1 || ln.length === 1;
+      let extra = C - ln.reduce((a, x) => a + x.w.length, 0), gaps = ln.length - 1;
+      ln.forEach((x, i) => {
+        for (const ch of x.w) out.push({ ch, h: x.h });
+        if (i < gaps) { const n = last ? 1 : Math.floor(extra / (gaps - i)); for (let k = 0; k < n; k++) out.push(sp()); extra -= n; }
+      });
+      while (out.length < C) out.push(sp());
+      return out.slice(0, C);
+    });
+  }
+  function paragraphWords() {
+    const words = TEXT.split(' ').map(w => ({ w, h: 0 }));
+    const back = CYCLE.fallen.slice(-14); // petals that fell in loves me wash back in through the field
+    back.forEach((t, i) => {
+      for (const w of String(t).split(/\s+/).filter(Boolean).slice(0, 3))
+        words.splice(Math.floor(((i * 7919) % 997) / 997 * words.length), 0, { w: w.slice(0, C - 2), h: 1 });
+    });
+    return words;
+  }
+
+  function layout() {
+    W = innerWidth; H = innerHeight; dpr = devicePixelRatio || 1;
+    cv.width = W * dpr; cv.height = H * dpr; ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    FS = Math.max(13, Math.min(17, W / 64)); lh = Math.round(FS * 1.3);
+    F0 = `${FS}px "Courier Prime", Courier, monospace`;
+    F1 = `italic ${(FS * 1.15).toFixed(1)}px "EB Garamond", Georgia, serif`;
+    ctx.font = F0; cw = ctx.measureText('M').width;
+    C = Math.min(58, Math.floor(W * .86 / cw));
+    bx = (W - C * cw) / 2;
+    const by = Math.max(HR * lh + 14, H * .2);
+    gy0 = by - HR * lh;
+    groundY = H - 30;
+    pileCols = Math.ceil(W / cw) + 1;
+  }
+
+  function fresh() {
+    const lines = justify(paragraphWords(), C);
+    R = lines.length; ROWS = HR + R;
+    grid = new Array(ROWS * C).fill(null);
+    lines.forEach((ln, r) => { for (let c = 0; c < C; c++) grid[(HR + r) * C + c] = ln[c]; });
+    moved = new Int32Array(ROWS * C); outlet = new Uint8Array(C);
+    pile = Array.from({ length: pileCols }, () => []);
+    parts = []; carried = []; plugCols.clear();
+  }
+
+  // ---------- participation: the paragraph stays the way it was left ----------
+  // Locally that is your own last visit. Shared, it would be whoever was here before you.
+  function save() {
+    try {
+      localStorage.setItem(KEY_STATE, JSON.stringify({
+        C, ROWS, pileCols,
+        cells: grid.map(g => g ? [g.ch, g.h] : 0),
+        outlet: [...outlet],
+        pile: pile.map(col => col.map(p => [p.g.ch, p.g.h])),
+      }));
+    } catch (e) {}
+  }
+  function restore() {
+    try {
+      const st = JSON.parse(localStorage.getItem(KEY_STATE));
+      if (!st || st.C !== C || st.ROWS !== ROWS) return false;
+      grid = st.cells.map(v => v ? { ch: v[0], h: v[1] } : null);
+      outlet = Uint8Array.from(st.outlet);
+      if (st.pileCols === pileCols) pile = st.pile.map(col => col.map(([ch, h]) => pileGrain({ ch, h })));
+      return true;
+    } catch (e) { return false; }
+  }
+  function loadHoles() { try { return JSON.parse(localStorage.getItem(KEY_HOLES)) || []; } catch (e) { return []; } }
+  function saveHole(fx, fy) {
+    try { const a = loadHoles(); a.push([+fx.toFixed(3), +fy.toFixed(3)]); localStorage.setItem(KEY_HOLES, JSON.stringify(a.slice(-200))); } catch (e) {}
+  }
+
+  // ---------- grains ----------
+  const cellAt = (x, y) => ({ c: Math.floor((x - bx) / cw), r: Math.floor((y - gy0) / lh) });
+  const inGrid = (c, r) => c >= 0 && c < C && r >= 0 && r < ROWS;
+  const pileGrain = g => ({ g, jx: rnd(-.25, .25) * cw, jy: rnd(-.15, .15) * lh, rot: rnd(-.7, .7) });
+  const surfaceY = col => groundY - (pile[col] ? pile[col].length : 0) * lh * .62;
+
+  function launch(g, x, y, o = {}) {
+    parts.push({ g, x, y, vx: o.vx ?? 0, vy: o.vy ?? .02, rot: 0, vr: rnd(-.01, .01), cap: !!o.cap });
+  }
+  function takeCell(c, r, burst) {
+    const i = r * C + c, g = grid[i];
+    if (!g) return;
+    grid[i] = null; dirty = true;
+    if (g.ch !== ' ') launch(g, bx + c * cw, gy0 + r * lh, burst ? { vx: rnd(-.06, .06), vy: -Math.random() * .08 } : {});
+  }
+
+  // click: a hole that runs to the bottom of the paragraph and lets it drain
+  function punch(c, r) {
+    for (let rr = Math.max(r, HR); rr < ROWS; rr++) takeCell(c, rr, true);
+    outlet[c] = 1;
+    saveHole(c / C, (r - HR) / R);
+    oldHoles.push([c / C, (r - HR) / R]);
+  }
+
+  // one step of the hourglass
+  function step() {
+    tick++;
+    for (let r = ROWS - 1; r >= 0; r--) {
+      const rev = (tick + r) & 1;
+      for (let k = 0; k < C; k++) {
+        const c = rev ? k : C - 1 - k, i = r * C + c, g = grid[i];
+        if (!g || moved[i] === tick) continue;
+        if (r === ROWS - 1) {
+          if (outlet[c] && !plugCols.has(c)) { grid[i] = null; dirty = true; if (g.ch !== ' ') launch(g, bx + c * cw, gy0 + r * lh); }
+          continue;
+        }
+        const b = i + C;
+        if (!grid[b]) { grid[b] = g; grid[i] = null; moved[b] = tick; dirty = true; continue; }
+        if (Math.random() < .45) continue;
+        const d1 = Math.random() < .5 ? -1 : 1;
+        for (const d of [d1, -d1]) {
+          const cc = c + d; if (cc < 0 || cc >= C) continue;
+          if (!grid[b + d]) { grid[b + d] = g; grid[i] = null; moved[b + d] = tick; dirty = true; break; }
+        }
+      }
+    }
+  }
+
+  function settle(p) {
+    let col = Math.max(0, Math.min(pileCols - 1, Math.round(p.x / cw)));
+    for (let n = 0; n < 40; n++) {
+      const h = pile[col].length, opts = [col - 1, col + 1].filter(q => q >= 0 && q < pileCols && h - pile[q].length >= 2);
+      if (!opts.length) break;
+      col = opts[Math.floor(Math.random() * opts.length)];
+    }
+    pile[col].push(pileGrain(p.g)); dirty = true;
+    tickSound();
+  }
+
+  // a letter falling back into the text takes the first free place it meets
+  function capture(p) {
+    const c = Math.floor((p.x + cw / 2 - bx) / cw), r = Math.floor((p.y + lh / 2 - gy0) / lh);
+    if (!inGrid(c, r)) return false;
+    if (!grid[r * C + c]) { grid[r * C + c] = p.g; dirty = true; return true; }
+    for (let rr = r - 1; rr >= 0; rr--) if (!grid[rr * C + c]) { grid[rr * C + c] = p.g; dirty = true; return true; }
+    return false;
+  }
+
+  function takeFromHeap(col) {
+    let best = -1, bl = 0;
+    for (let q = col - 2; q <= col + 2; q++) if (q >= 0 && q < pileCols && pile[q].length > bl) { bl = pile[q].length; best = q; }
+    if (best < 0) return null;
+    dirty = true;
+    return pile[best].pop().g;
+  }
+
+  // ---------- input ----------
+  const pileColAt = x => Math.max(0, Math.min(pileCols - 1, Math.round(x / cw)));
+  const nearHeap = (x, y) => { const col = pileColAt(x); return y > surfaceY(col) - 28 && [col - 2, col - 1, col, col + 1, col + 2].some(q => pile[q] && pile[q].length); };
+  const outletsNear = x => { const c = Math.floor((x - bx) / cw), s = []; for (let q = c - 1; q <= c + 1; q++) if (q >= 0 && q < C && outlet[q]) s.push(q); return s; };
+  const belowText = y => y > gy0 + ROWS * lh;
+
+  cv.addEventListener('pointerdown', e => {
+    if (ac && soundOn) ac.resume();
+    cv.setPointerCapture(e.pointerId);
+    ptr.x = e.clientX; ptr.y = e.clientY; ptr.travel = 0;
+    const { c, r } = cellAt(e.clientX, e.clientY);
+    if (inGrid(c, r) && r >= HR) { ptr.mode = 'press'; ptr.cell = { c, r }; return; }
+    if (nearHeap(e.clientX, e.clientY)) { ptr.mode = 'scoop'; scoopAcc = 0; return; }
+    const near = outletsNear(e.clientX);
+    if (belowText(e.clientY) && near.length && e.clientY < surfaceY(pileColAt(e.clientX)) - 20) {
+      ptr.mode = 'plug'; near.forEach(q => plugCols.add(q)); blip(90, .12, .06, 'sine');
+    }
+  });
+
+  addEventListener('pointermove', e => {
+    const now = performance.now(), dt = Math.max(8, now - ptr.t);
+    const vx = (e.clientX - ptr.x) / dt, vy = (e.clientY - ptr.y) / dt;
+    const fromX = ptr.x, fromY = ptr.y;
+    ptr.travel += Math.hypot(e.clientX - ptr.x, e.clientY - ptr.y) || 0;
+    ptr.vx = vx; ptr.vy = vy; ptr.x = e.clientX; ptr.y = e.clientY; ptr.t = now;
+
+    if (ptr.mode === 'press' && ptr.travel > 6) ptr.mode = 'tear';
+    if (ptr.mode === 'tear') { // tear along the path: the slit doesn't drain, the words above collapse into it
+      const a = cellAt(fromX, fromY), b = cellAt(e.clientX, e.clientY);
+      const n = Math.max(Math.abs(b.c - a.c), Math.abs(b.r - a.r), 1);
+      for (let s = 0; s <= n; s++) {
+        const c = Math.round(a.c + (b.c - a.c) * s / n), r = Math.round(a.r + (b.r - a.r) * s / n);
+        if (inGrid(c, r) && r >= HR) takeCell(c, r, true);
+      }
+    }
+    if (!ptr.mode && Math.hypot(vx, vy) > 1.1 && Math.hypot(vx, vy) < 8) { // a fast sweep blows the heap about
+      const col = pileColAt(e.clientX); let n = 0;
+      for (let q = col - 3; q <= col + 3 && n < 6; q++) {
+        if (!pile[q] || !pile[q].length || e.clientY < surfaceY(q) - 50 || e.clientY > groundY + 20) continue;
+        if (Math.random() < .4) {
+          const pg = pile[q].pop(); dirty = true; n++;
+          launch(pg.g, q * cw, surfaceY(q), { vx: vx * .5 + rnd(-.05, .05), vy: -(.15 + Math.random() * .25) - Math.abs(vx) * .1, cap: true });
+        }
+      }
+    }
+    // the cursor says what a press would do here
+    const { c, r } = cellAt(e.clientX, e.clientY);
+    cv.style.cursor = ptr.mode === 'scoop' ? 'grabbing'
+      : inGrid(c, r) && r >= HR ? 'crosshair'
+      : nearHeap(e.clientX, e.clientY) ? 'grab'
+      : belowText(e.clientY) && outletsNear(e.clientX).length ? 'pointer' : 'default';
+  });
+
+  addEventListener('pointerup', () => {
+    if (ptr.mode === 'press') punch(ptr.cell.c, ptr.cell.r);
+    if (ptr.mode === 'scoop') { // pour the handful out where you let go
+      for (const k of carried) launch(k.g, ptr.x + k.ox, ptr.y + k.oy, { vx: ptr.vx * .25 + rnd(-.03, .03), vy: ptr.vy * .25 - Math.random() * .05, cap: true });
+      carried = [];
+    }
+    if (ptr.mode === 'plug') plugCols.clear();
+    ptr.mode = null;
+  });
+
+  addEventListener('keydown', e => {
+    if (e.metaKey || e.ctrlKey || e.altKey || e.key.length !== 1 || e.key === ' ') return;
+    const x = ptr.x > 0 && ptr.x < W ? ptr.x : bx + Math.random() * C * cw;
+    launch({ ch: e.key, h: 1 }, x - cw / 2, gy0 - lh, { vx: rnd(-.01, .01), vy: .05, cap: true });
+    tickSound();
+  });
+
+  document.getElementById('reset').onclick = () => {
+    try { localStorage.removeItem(KEY_STATE); } catch (e) {}
+    fresh(); dirty = false;
+  };
+  addEventListener('resize', () => { layout(); fresh(); restore(); });
+
+  // ---------- loop ----------
+  let last = performance.now(), acc = 0, saveT = 0;
+  function frame(now) {
+    const dt = Math.min(40, now - last); last = now;
+    acc += dt;
+    while (acc > 45) { step(); acc -= 45; }
+
+    if (ptr.mode === 'scoop') {
+      scoopAcc += dt;
+      while (scoopAcc > 30 && carried.length < 160) {
+        scoopAcc -= 30;
+        const g = takeFromHeap(pileColAt(ptr.x));
+        if (!g) break;
+        g.h++; // touched by a hand
+        const a = Math.random() * Math.PI * 2, rr = Math.random() * (4 + Math.sqrt(carried.length) * 3.2);
+        carried.push({ g, ox: Math.cos(a) * rr, oy: Math.sin(a) * rr * .7 });
+        if (carried.length % 3 === 0) crunch();
+      }
+    }
+
+    for (const p of parts) {
+      p.vy = Math.min(p.vy + .0011 * dt, .55);
+      p.vx *= Math.pow(.998, dt);
+      p.x += p.vx * dt; p.y += p.vy * dt; p.rot += p.vr * dt;
+      if (p.cap && p.vy > 0 && capture(p)) { p.dead = true; continue; }
+      const col = Math.max(0, Math.min(pileCols - 1, Math.round(p.x / cw)));
+      if (p.y >= surfaceY(col) && p.y > gy0 + ROWS * lh) { p.dead = true; settle(p); }
+      else if (p.x < -50 || p.x > W + 50) p.dead = true;
+    }
+    parts = parts.filter(p => !p.dead);
+    if (hiss) hiss.gain.setTargetAtTime(soundOn ? Math.min(.05, parts.length * .0015) : 0, ac.currentTime, .1);
+
+    saveT += dt;
+    if (dirty && saveT > 2500) { save(); dirty = false; saveT = 0; }
+
+    draw(now);
+    requestAnimationFrame(frame);
+  }
+
+  // untouched letters are typewriter; letters a hand has moved turn italic serif
+  function glyph(g, x, y, rot) {
+    const f = g.h ? F1 : F0;
+    if (ctx.font !== f) ctx.font = f;
+    if (!rot) { ctx.fillText(g.ch, x, y); return; }
+    ctx.save(); ctx.translate(x + cw / 2, y + lh / 2); ctx.rotate(rot); ctx.fillText(g.ch, -cw / 2, -lh / 2); ctx.restore();
+  }
+
+  function draw(now) {
+    ctx.fillStyle = PAPER; ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = INK; ctx.textBaseline = 'top'; ctx.font = F0;
+    for (const pass of [0, 1]) // batch by typeface
+      for (let r = 0; r < ROWS; r++) for (let c = 0; c < C; c++) {
+        const g = grid[r * C + c];
+        if (!g || g.ch === ' ' || (g.h ? 1 : 0) !== pass) continue;
+        glyph(g, bx + c * cw, gy0 + r * lh, 0);
+      }
+    for (const p of parts) glyph(p.g, p.x, p.y, p.rot);
+    for (let c = 0; c < pileCols; c++) {
+      const col = pile[c];
+      for (let k = 0; k < col.length; k++) glyph(col[k].g, c * cw + col[k].jx, groundY - k * lh * .62 + col[k].jy - lh / 2, col[k].rot);
+    }
+    for (let i = 0; i < carried.length; i++) { // the handful rattles in your grip
+      const k = carried[i];
+      glyph(k.g, ptr.x + k.ox + Math.sin(now * .03 + i) * .8, ptr.y + k.oy + Math.cos(now * .027 + i) * .8, (i % 7 - 3) * .2);
+    }
+    if (plugCols.size) { // your finger under the hole
+      const cs = [...plugCols], x0 = bx + Math.min(...cs) * cw - 3, x1 = bx + (Math.max(...cs) + 1) * cw + 3, y = gy0 + ROWS * lh + 2;
+      ctx.fillStyle = INK; ctx.beginPath(); ctx.roundRect ? ctx.roundRect(x0, y, x1 - x0, 7, 4) : ctx.rect(x0, y, x1 - x0, 7); ctx.fill();
+    }
+    ctx.fillStyle = FAINT; ctx.font = F0;
+    for (const [fx, fy] of oldHoles) ctx.fillText('·', bx + fx * C * cw, gy0 + (HR + fy * R) * lh);
+  }
+
+  const start = () => {
+    layout(); fresh(); restore(); oldHoles = loadHoles();
+    requestAnimationFrame(t => { last = t; frame(t); });
+  };
+  Promise.race([
+    Promise.all([document.fonts.load('16px "Courier Prime"'), document.fonts.load('italic 18px "EB Garamond"')]),
+    new Promise(r => setTimeout(r, 1500)),
+  ]).then(start, start);
+}
+</script>
+</body>
+</html>
