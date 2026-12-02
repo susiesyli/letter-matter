@@ -25,7 +25,7 @@ Open `index.html` in a browser, or serve the folder:
 python3 -m http.server 8000
 ```
 
-Then visit <http://localhost:8000/>. Add `#read` to the address to open the writing directly. The page loads its fonts from Google Fonts.
+Then visit <http://localhost:8000/>.
 
 ## Files
 
@@ -37,5 +37,3 @@ Then visit <http://localhost:8000/>. Add `#read` to the address to open the writ
 | `field.html`, `running-away.html`, `forsythia.html`, `loves-me.html` | Earlier studies of text as material. |
 | `archive/` | An earlier sketch. |
 | `media/` | The images in this README. |
-
-The trees follow Mary Ellen Solt's *Forsythia* (1966): strands of letters thinning into dots and dashes.
