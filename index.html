@@ -33,7 +33,8 @@
   #how h2 { font-size: 1.3em; font-weight: 400; margin: 2.2em 0 .4em; }
   #how p { margin: 0 0 1em; }
   #how .yours { font-style: italic; opacity: .55; }
-  #how .hint { font: 13px/1.9 var(--mono); }
+  #how .hint { font: 13px/1.9 var(--mono); list-style: none; padding: 0; margin: 0 0 1em; }
+  #how .hint li::before { content: "- "; }
   #how dl { margin: 0; } #how dt { font-style: italic; margin-top: 1em; } #how dd { margin: .1em 0 0; }
   #how hr { border: 0; border-top: 1px solid var(--faint); margin: 3em 0 1.5em; }
   #how .small { font-size: .85em; opacity: .75; }
@@ -50,39 +51,37 @@
 <div id="how" hidden>
   <button class="ui close" id="close">[back to the piece]</button>
   <article>
-    <!-- The writing about the piece. Everything in faint italic brackets is a placeholder for your words. -->
     <h1>letter matter</h1>
-    <p class="by"><a href="https://susiesyli.com" target="_blank">[susie sy li]</a> &middot; [2026]</p>
+    <p class="by"><a href="https://susiesyli.com" target="_blank">susie sy li</a> &middot; 2026</p>
+    <p>A paragraph stands at the top of the page. Its letters fall through holes, collect in a heap, and take root.</p>
 
-    <p class="yours">[an opening: what this is, as an image. one or two sentences.]</p>
+    <h2>On weight</h2>
+    <p>On the web, text weighs nothing. It can be copied endlessly without wearing down. Here, when a letter falls, it leaves a hole. It&rsquo;s still somewhere on the page.</p>
+    <p>After printing, a typesetter would return each piece of type to its compartment in the case. The same letters would go into the next page.</p>
 
-    <h2 class="yours">[on weight]</h2>
-    <p class="yours">[text on the web weighs nothing: copied for free, it never runs out and never wears. here letters can't be copied, only moved. nothing is added and nothing is lost. the type case: printers distributed the letters back after every printing.]</p>
+    <h2>On erosion</h2>
+    <p>Each time the piece begins, a small grammar arranges the same stock of words into a new inscription. The grammar works with a fixed vocabulary. Once the text is on the page, erosion rearranges it letter by letter.</p>
 
-    <h2 class="yours">[on erosion]</h2>
-    <p class="yours">[why a grammar: a fixed set of words recombined endlessly, never added to. the inscription is new every time, made of the same few materials.]</p>
+    <h2>On soil</h2>
+    <p>What falls from the paragraph becomes the ground the trees grow from. Shake a branch and a little of the text falls back to earth.</p>
 
-    <h2 class="yours">[on handling]</h2>
-    <p class="yours">[on the web, edits leave no mark. here a letter a hand has touched changes typeface and colour, so the page keeps a record of its readers.]</p>
-
-    <h2 class="yours">[on soil]</h2>
-    <p class="yours">[what drains becomes what grows: the heap as soil. one line, if you want it.]</p>
+    <h2>On handling</h2>
+    <p>You can move a letter on an ordinary webpage and leave the letter looking exactly as it did before. Here, letters you move turn pink and change typeface. Wherever they settle, they keep your fingerprint.</p>
 
     <h2>How to handle it</h2>
-    <p class="hint">
-      <span class="field-only">&gt; press the field at the top to make it rain<br></span>
-      &gt; click the text to open a hole; drag across it to tear it<br>
-      &gt; hold just under a hole to plug it<br>
-      &gt; scoop the heap. let go over the text to pour it back, or low to plant it<br>
-      <span class="petal-only">&gt; click a tree to shake a petal loose<br></span>
-      &gt; sweep fast to blow the heap; type to drop in letters of your own<br>
-      &gt; left alone, the page keeps the cycle turning by itself
-    </p>
-    <p class="small">Sound is off until you turn it on. Best on a desktop with a mouse.</p>
+    <ul class="hint">
+      <li class="field-only">Press the field at the top to make it rain.</li>
+      <li>Click the text to open a hole. Drag across it to tear it.</li>
+      <li>Press and hold just below a hole to plug it.</li>
+      <li>Scoop up the heap. Release it over the text to pour it back, or near the bottom to plant it.</li>
+      <li class="petal-only">Click a tree to shake a petal loose.</li>
+      <li>Sweep the cursor quickly to blow the heap. Type to drop in letters of your own.</li>
+    </ul>
+    <p class="small">Left alone, the page keeps the cycle going. Sound is off by default. Best experienced on a desktop with a mouse.</p>
 
     <hr>
     <dl class="small">
-      <dt>Text</dt><dd>Written fresh each time from a small grammar of [your words].</dd>
+      <dt>Text</dt><dd>Written fresh each time from a small grammar.</dd>
       <dt>After</dt><dd>Mary Ellen Solt, <i>Forsythia</i> (1966): the trees are strands of letters thinning into dots and dashes.</dd>
       <dt>Procedure</dt><dd>A falling-sand cellular automaton on the paragraph's character grid; a heap that slides to its angle of repose; strands that curl, fork and loosen at the tips.</dd>
       <dt>Type</dt><dd>Courier Prime for the untouched text, EB Garamond italic for letters a hand has moved, Space Mono for the interface.</dd>
