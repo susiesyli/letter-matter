@@ -404,8 +404,21 @@
     for (const g of glyphs) {
       g.gx = g.x; g.gy = g.y; // upright letters along the curve, as in Solt
     }
-    shrubs.push({ x, ry, letters, glyphs, blooms, maxD, grow: 0, shake: 0, petalT: rnd(4000, 8000), rung: 0 });
+    let bx0 = Infinity, bx1 = -Infinity, by0 = Infinity;
+    for (const g of glyphs) { bx0 = Math.min(bx0, g.gx); bx1 = Math.max(bx1, g.gx); by0 = Math.min(by0, g.gy); }
+    shrubs.push({ x, ry, letters, glyphs, blooms, maxD, grow: 0, shake: 0, petalT: rnd(4000, 8000), rung: 0, bx0: bx0 - 30, bx1: bx1 + 30, by0: by0 - 20 });
     if (shrubs.length > 4) wither(shrubs.shift());
+  }
+  const shrubSway = (s, d, now) => (Math.sin(now / 1500 + s.x) * .3 + wind * .3 + s.shake * Math.sin(now / 60)) * Math.pow(d / s.maxD, 1.5) * 18;
+  // a falling letter meets a branch: returns where, or null
+  function treeHit(s, x, y, now) {
+    if (x < s.bx0 || x > s.bx1 || y < s.by0 || y > s.ry) return null;
+    for (const g of s.glyphs) {
+      if (g.skip || g.d > s.grow || g.loose > .3) continue;
+      const gx = g.gx + shrubSway(s, g.d, now), dx = x - gx, dy = y - g.gy;
+      if (dx * dx + dy * dy < 49) return { x: g.gx, y: g.gy, d: g.d };
+    }
+    return null;
   }
   function wither(s) { // an old shrub gives its letters back to the heap
     for (const g of s.letters) launch(g, s.x + rnd(-30, 30), s.ry - rnd(20, 120), { vx: rnd(-.04, .04), vy: rnd(-.05, 0) });
@@ -554,6 +567,26 @@
     }
 
     for (const p of parts) {
+      if (p.hold > 0) { // beaded on a branch
+        p.hold -= dt; p.x = p.hx + shrubSway(p.tree, p.hd, now); p.y = p.hy;
+        if (p.hold <= 0) { p.vx = rnd(-.05, .05); p.vy = .02; p.pass = 220; }
+        continue;
+      }
+      if (p.pass > 0) p.pass -= dt;
+      else if (p.vy > 0 && (p.catches || 0) < 3) {
+        for (const s of shrubs) {
+          const hit = treeHit(s, p.x + cw / 2, p.y + lh / 2, now);
+          if (!hit) continue;
+          p.hold = rnd(250, 1200); p.catches = (p.catches || 0) + 1;
+          p.tree = s; p.hd = hit.d; p.hx = hit.x - cw / 2; p.hy = hit.y - lh / 2 - 5;
+          p.vx = 0; p.vy = 0;
+          s.shake = Math.min(1, s.shake + .25);
+          if (PETALS && Math.random() < .1) dropPetal(s);
+          tickSound();
+          break;
+        }
+        if (p.hold > 0) continue;
+      }
       p.vy = Math.min(p.vy + .0011 * dt, .55);
       p.vx *= Math.pow(.998, dt);
       p.x += p.vx * dt; p.y += p.vy * dt; p.rot += p.vr * dt;
