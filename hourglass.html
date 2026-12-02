@@ -10,12 +10,12 @@
 <script>try{if(localStorage.getItem("tam.theme")==="paper")document.documentElement.dataset.theme="paper"}catch(e){}</script>
 <style>
   /* theme: after cguti.xyz. White serif on deep ultramarine; [paper] is the alternative */
-  :root { --bg: #000758; --ink: #ffffff; --faint: rgba(255,255,255,.3); --link: #ffffff; --bloom: 255, 222, 110;
-          --handled: #ffc2e2; --leaf: #9fe8b4; --petal: #ff8fd0; --vapour: #a9e7ff;
+  :root { --bg: #000758; --ink: #ffffff; --faint: rgba(255,255,255,.3); --link: #ffffff; --bloom: 255, 255, 255;
+          --handled: rgba(255,255,255,.58); --leaf: #ffffff; --petal: #ffffff; --vapour: rgba(255,255,255,.5);
           --serif: et-book, "EB Garamond", Palatino, "Palatino Linotype", Georgia, serif;
           --mono: "Departure Mono", "Space Mono", ui-monospace, monospace; }
-  :root[data-theme=paper] { --bg: #f7f6f2; --ink: #141414; --faint: rgba(20,20,20,.25); --link: #0000ee; --bloom: 205, 150, 0;
-          --handled: #c2378a; --leaf: #2f8f4e; --petal: #b0177a; --vapour: #2a7fa8; }
+  :root[data-theme=paper] { --bg: #f7f6f2; --ink: #141414; --faint: rgba(20,20,20,.25); --link: #0000ee; --bloom: 20, 20, 20;
+          --handled: rgba(20,20,20,.55); --leaf: #141414; --petal: #141414; --vapour: rgba(20,20,20,.45); }
   .ui { position: fixed; bottom: 16px; font: 12px var(--mono); color: var(--link); background: none; border: 0; padding: 0; text-decoration: none; cursor: pointer; }
   .ui:hover, .ui[aria-expanded=true] { background: var(--ink); color: var(--bg); }
   html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink); overflow: hidden; }
@@ -365,7 +365,7 @@
   // After Mary Ellen Solt's Forsythia: a few long strands, not a crown. Each strand is the handful
   // read outward along its curve: solid letters at the base, thinning into dots and dashes,
   // and at the very tip the letters come loose and drift.
-  const reachOf = n => Math.min(H * .5, 120 + n * 4);
+  const reachOf = n => Math.min(H * .36, 100 + n * 3);
   function plant(letters, x) {
     const word = letters.map(g => g.ch).join('');
     const r = rng(word + x.toFixed(0));
@@ -400,7 +400,10 @@
       const t = n === 1 ? .5 : i / (n - 1), side = t - .5;
       strand(x + side * 12, ry, -Math.PI / 2 + side * 1.7 + (r() - .5) * .25, reach * (.6 + r() * .4) * (1 - Math.abs(side) * .3), 0, 0, Math.sign(side) || (r() < .5 ? -1 : 1));
     }
-    glyphs.sort((p, q) => p.size - q.size);
+    // upright typed letters riding the strand
+    for (const g of glyphs) {
+      g.gx = g.x; g.gy = g.y; // upright letters along the curve, as in Solt
+    }
     shrubs.push({ x, ry, letters, glyphs, blooms, maxD, grow: 0, shake: 0, petalT: rnd(4000, 8000), rung: 0 });
     if (shrubs.length > 4) wither(shrubs.shift());
   }
@@ -622,32 +625,32 @@
       ctx.globalAlpha = 1;
     }
 
-    // shrubs, behind the text: letters ride along their strands
+    // shrubs, behind the text: typed on the same grid as everything else
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     for (const s of shrubs) {
       const sw = (d) => (Math.sin(now / 1500 + s.x) * .3 + wind * .3 + s.shake * Math.sin(now / 60)) * Math.pow(d / s.maxD, 1.5) * 18;
-      ctx.fillStyle = LEAF; ctx.strokeStyle = LEAF; ctx.lineWidth = 1.1; ctx.lineCap = 'round';
-      ctx.globalAlpha = .7; ctx.font = F0;
+      ctx.font = F0; ctx.fillStyle = INK; ctx.globalAlpha = .35;
       ['\\', '|', '/'].forEach((ch, i) => ctx.fillText(ch, s.x + (i - 1) * cw, s.ry + lh * .55));
-      let font = '';
       for (const g of s.glyphs) {
-        if (g.d > s.grow) continue;
+        if (g.skip || g.d > s.grow) continue;
         const L = g.loose, drift = L * L;
-        const x = g.x + sw(g.d) + drift * (Math.cos(g.seed) * 14 + Math.sin(now * .0009 + g.seed) * 6);
-        const y = g.y + drift * (Math.sin(g.seed) * 8 - 6 + Math.cos(now * .0011 + g.seed) * 4);
-        ctx.globalAlpha = .92 - L * .45;
-        if (g.ch === '.') { ctx.beginPath(); ctx.arc(x, y, 1.3, 0, Math.PI * 2); ctx.fill(); continue; }
-        if (g.ch === '-') { const c = Math.cos(g.ang) * 3.5, si = Math.sin(g.ang) * 3.5; ctx.beginPath(); ctx.moveTo(x - c, y - si); ctx.lineTo(x + c, y + si); ctx.stroke(); continue; }
-        const f = `italic ${g.size.toFixed(1)}px "EB Garamond", Georgia, serif`;
-        if (f !== font) { ctx.font = font = f; }
-        ctx.save(); ctx.translate(x, y); ctx.rotate(g.ang + drift * Math.sin(now * .001 + g.seed) * 1.2); ctx.fillText(g.ch, 0, 0); ctx.restore();
+        const x = g.gx + sw(g.d) + drift * (Math.cos(g.seed) * 14 + Math.sin(now * .0009 + g.seed) * 6);
+        const y = g.gy + drift * (Math.sin(g.seed) * 8 - 6 + Math.cos(now * .0011 + g.seed) * 4);
+        ctx.globalAlpha = .95 - L * .45;
+        if (g.ch === '.' || g.ch === '-') { ctx.globalAlpha *= .5; glyph({ ch: g.ch, h: 0 }, x, y, 0); }
+        else glyph({ ch: g.ch, h: 1 }, x, y, 0); // letters a hand moved: pink italic, like everywhere else
       }
+      ctx.font = F0;
       for (const b of s.blooms) {
         const age = (s.grow - b.d - 20) / 90; if (age <= 0) continue;
         if (!b.rung) { b.rung = 1; bell(s.rung++); }
         const op = Math.min(1, age);
         ctx.fillStyle = `rgb(${BLOOM})`;
-        for (const [px, py, pr, pa] of b.pts) { ctx.globalAlpha = pa * op; ctx.beginPath(); ctx.arc(b.x + sw(b.d) + px * op, b.y + py * op, pr, 0, Math.PI * 2); ctx.fill(); }
+        b.pts.forEach(([px, py, pr, pa], i) => {
+          if (i > 4) return;
+          ctx.globalAlpha = Math.min(1, pa + .3) * op;
+          ctx.fillText(pr > 1 ? '*' : '\u00b7', b.x + sw(b.d) + Math.round(px / 4) * cw * .6, b.y + Math.round(py / 4) * lh * .5);
+        });
       }
       ctx.globalAlpha = 1;
     }
