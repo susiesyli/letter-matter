@@ -2,8 +2,6 @@
 
 [susie sy li](https://susiesyli.com), 2026
 
-An inscription comes loose. Its letters fall through holes, collect in a heap, and take root...
-
 ![letter matter, running: rain from the field catches in a tree, the paragraph drains through its holes, and a handful from the heap is planted](media/letter-matter.webp)
 
 | The piece | The writing (open it with `[?]`) |
