@@ -17,8 +17,6 @@
 - Click a tree to shake a petal loose.
 - Sweep the cursor quickly to blow the heap. Type to drop in letters of your own.
 
-Left alone, the page keeps the cycle going. Sound is off by default. Best experienced on a desktop with a mouse.
-
 ## Run it
 
 Open `index.html` in a browser, or serve the folder:
