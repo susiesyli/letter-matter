@@ -1,1 +1,11 @@
 .DS_Store
+
+# working files, kept locally only: GitHub holds just the site
+docs.html
+field.html
+forsythia.html
+hourglass.html
+loves-me.html
+running-away.html
+prototypes/
+archive/

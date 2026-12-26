@@ -34,9 +34,4 @@ Then visit <http://localhost:8000/>.
 | File | What it is |
 | --- | --- |
 | `index.html` | The piece, in all its layouts and themes, with the voice. `[?]` opens the writing about it. |
-| `hourglass.html` | A quieter variant without the field and petals, generated from an earlier `index.html`. |
-| `docs.html` | Working notes on the prototypes below. |
-| `field.html`, `running-away.html`, `forsythia.html`, `loves-me.html` | Earlier studies of text as material. |
-| `prototypes/` | The first versions of the layouts and themes, one look per file. |
-| `archive/` | An earlier sketch. |
 | `media/` | The images in this README. |
