@@ -17,7 +17,8 @@
 - Click a tree to shake a petal loose.
 - Sweep the cursor quickly to blow the heap. Type to drop in letters of your own.
 - Press `q` to go through the looks: three layouts (paragraph, scattered, column), each in black and white, colour, and blue. The options are also at the bottom of the page.
-- Turn on the microphone and speak: your words fall instead of the page's. When you stop, the page fills the rest with its own. With the camera on, they fall where you are.
+- Turn on the microphone and speak: your words fall instead of the page's. When you stop, the page fills the rest with its own.
+- Turn on the camera and your hand becomes a second pointer: pinch to press, open your fingers to let go. Lean to make wind. A small view shows what it follows (eyes, gaze, hands); drag it, resize it from its corner, or hide it.
 
 ## Run it
 

@@ -12,7 +12,7 @@
   const asked = new URLSearchParams(location.search), page = document.documentElement.dataset;
   if (['paragraph', 'scattered', 'column'].includes(asked.get('layout'))) page.layout = asked.get('layout');
   if (['black-and-white', 'colour', 'blue'].includes(asked.get('theme'))) page.theme = asked.get('theme');
-  // and &voice=microphone or &voice=camera starts it listening
+  // and &input=microphone, &input=camera or &input=microphone,camera starts them
 }</script>
 <style>
   /* The three themes. All layouts use the first line of each; the second is for the paragraph layout, the third for the new ones */
@@ -33,6 +33,21 @@
   #looks .ui[aria-pressed=true] { background: var(--ink); color: var(--bg); }
   #voice-note { position: absolute; bottom: calc(100% + 6px); left: 50%; transform: translateX(-50%); background: var(--ink); color: var(--bg); padding: 0 .4em; }
   #voice-note:empty { display: none; }
+  /* the camera's small view: drag it to move it, pull its corner to resize it */
+  #cam { position: fixed; z-index: 6; border: 1px solid var(--faint); border-radius: 8px; background: var(--bg); overflow: hidden; cursor: grab; touch-action: none; -webkit-user-select: none; user-select: none; }
+  #cam video, #cam canvas { pointer-events: none; }
+  #cam.held { cursor: grabbing; }
+  #cam[hidden], #cam-show[hidden] { display: none; }
+  #cam .frame { position: absolute; } /* the whole picture, of which the view shows the part that reaches the page */
+  #cam video, #cam canvas { position: absolute; inset: 0; width: 100%; height: 100%; transform: scaleX(-1); }
+  #cam video { object-fit: cover; filter: grayscale(1) brightness(.62) contrast(.9); }
+  #cam .ui { position: absolute; top: 5px; right: 7px; bottom: auto; background: var(--bg); }
+  #cam .ui:hover { background: var(--ink); color: var(--bg); }
+  #cam .state { position: absolute; left: 5px; bottom: 3px; right: 18px; font: 11px var(--mono); color: var(--ink); }
+  #cam .grip { position: absolute; right: 0; bottom: 0; width: 16px; height: 16px; cursor: nwse-resize; }
+  #cam .grip::after { content: ""; position: absolute; right: 4px; bottom: 4px; width: 7px; height: 7px; border-right: 1px solid var(--ink); border-bottom: 1px solid var(--ink); opacity: .7; }
+  #cam-show { z-index: 6; bottom: auto; }
+  #cam-marks { position: fixed; inset: 0; z-index: 4; pointer-events: none; }
   @media (max-width: 1260px) { #looks > span:not([id]) { background: var(--bg); } #looks .voice { position: absolute; bottom: calc(100% + 4px); left: 50%; transform: translateX(-50%); } #voice-note { bottom: calc(100% + 26px); } }
   @media (max-width: 1080px) { #looks { bottom: 42px; flex-direction: column; gap: 4px; align-items: center; } }
   .ui { position: fixed; bottom: 16px; font: 12px var(--mono); color: var(--link); background: none; border: 0; padding: 0; text-decoration: none; cursor: pointer; }
@@ -71,9 +86,12 @@
 <nav id="looks" aria-label="Layout and colours">
   <span>layout: <button class="ui" data-layout="paragraph">[paragraph]</button> <button class="ui" data-layout="scattered">[scattered]</button> <button class="ui" data-layout="column">[column]</button></span>
   <span>theme: <button class="ui" data-theme="black-and-white">[black and white]</button> <button class="ui" data-theme="colour">[colour]</button> <button class="ui" data-theme="blue">[blue]</button></span>
-  <span class="voice">voice: <button class="ui" data-voice="off">[off]</button> <button class="ui" data-voice="microphone">[microphone]</button> <button class="ui" data-voice="camera">[with camera]</button></span>
+  <span class="voice">input: <button class="ui" data-input="microphone">[microphone]</button> <button class="ui" data-input="camera">[camera]</button></span>
   <span id="voice-note" role="status"></span>
 </nav>
+<div id="cam" hidden><div class="frame"><video muted playsinline></video><canvas></canvas></div><span class="state"></span><button id="cam-hide" class="ui">[hide]</button><span class="grip"></span></div>
+<button id="cam-show" class="ui" hidden>[show camera]</button>
+<canvas id="cam-marks" aria-hidden="true"></canvas>
 <button id="how-btn" class="ui" aria-expanded="false" aria-controls="how">[?]</button>
 <button id="reset" class="ui">[begin again]</button>
 <div id="how" hidden>
@@ -114,8 +132,9 @@
     </ul>
     <ul class="hint">
       <li>Turn on the microphone and speak. Your words fall instead of the page&rsquo;s; when you stop, the page fills the rest with its own.</li>
-      <li>With the camera on, your words fall where you are. Move, and the plants feel it.</li>
-      <li>Your browser turns the speech into text, and may send the sound to its maker to do so (Chrome: Google). The camera picture never leaves this page.</li>
+      <li>Turn on the camera and your hand becomes a second pointer: pinch to press, open your fingers to let go. Lean to one side to make wind. With the microphone on too, your words fall where you are.</li>
+      <li>The small camera view shows what it follows. Drag it to move it, pull its corner to resize it, or hide it.</li>
+      <li>Your browser turns the speech into text, and may send the sound to its maker to do so (Chrome: Google). The camera picture never leaves this page; to read it, the page downloads hand and face trackers from Google.</li>
     </ul>
     <p class="small">Left alone, the page keeps the cycle going. Sound is off by default. Best experienced on a desktop with a mouse.</p>
 
@@ -124,7 +143,8 @@
 
 <script>
 const goTo = look => { // the voice comes along
-  const to = new URLSearchParams(look); if (VOICE.mode !== 'off') to.set('voice', VOICE.mode);
+  const to = new URLSearchParams(look), input = [VOICE.mic && 'microphone', VOICE.cam && 'camera'].filter(Boolean).join(',');
+  if (input) to.set('input', input);
   location.search = to;
 };
 for (const button of document.querySelectorAll('#looks [data-layout], #looks [data-theme]')) { // the layout and the colours
@@ -144,11 +164,237 @@ addEventListener('keydown', e => {
 });
 </script>
 
+<!-- ==================== the camera: a hand that points, a face that leans, and a small view of what it sees ==================== -->
+<script>
+// The picture stays on this page. Hand and face trackers (MediaPipe) come from Google's servers the first time the camera turns on;
+// if they can't load, the camera follows only where something moved. It tells the layouts where the reader is (VOICE.x) and
+// how they lean (VOICE.push), and the hand moves and presses like a second pointer, so everything the mouse does, a pinch does.
+const CAMERA = {};
+{
+  const LIB = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.5.0';
+  const MODELS = 'https://storage.googleapis.com/mediapipe-models';
+  const view = document.getElementById('cam'), video = view.querySelector('video'), lines = view.querySelector('canvas'), state = view.querySelector('.state');
+  const hideBtn = document.getElementById('cam-hide'), showBtn = document.getElementById('cam-show'), grip = view.querySelector('.grip');
+  const marks = document.getElementById('cam-marks'), page = document.getElementById('c'), how = document.getElementById('how');
+  const BONES = [[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[5,9],[9,10],[10,11],[11,12],[9,13],[13,14],[14,15],[15,16],[13,17],[17,18],[18,19],[19,20],[0,17]];
+  const EYES = [ // corners (outer, inner), lids (upper, lower) and the middle of the iris
+    { o: 33, i: 133, t: 159, b: 145, iris: 468 },
+    { o: 263, i: 362, t: 386, b: 374, iris: 473 },
+  ];
+
+  // ---------- the view: where it is, how big, and whether it's hidden, kept between visits ----------
+  const KEY = 'camera.view', place = { x: null, y: 18, w: 220, hidden: false };
+  try { Object.assign(place, JSON.parse(localStorage.getItem(KEY))); } catch (e) {}
+  // the part of the picture that covers the page (see toPage, below): the view shows only this, so the hand at its edge is the pointer at the page's
+  const CROP = { x: 1 / 12, y: 0, w: 1 / 1.2, h: 1 / 1.2 }; // 1.2 times closer, a little towards the top where hands are. x is the same from either side, so it holds mirrored too
+  const whole = view.querySelector('.frame');
+  let ratio = .75, on = false, fw = 0, fh = 0; // the camera's height to width; the whole picture's size on screen
+  const shape = () => ratio * CROP.h / CROP.w; // the view's height to width
+  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(place)); } catch (e) {} };
+  function arrange() {
+    place.w = Math.max(120, Math.min(place.w, innerWidth * .6, 640));
+    const h = place.w * shape(); fw = place.w / CROP.w; fh = fw * ratio;
+    Object.assign(whole.style, { left: -CROP.x * fw + 'px', top: -CROP.y * fh + 'px', width: fw + 'px', height: fh + 'px' });
+    place.x = Math.max(0, Math.min(place.x ?? innerWidth - place.w - 22, innerWidth - place.w));
+    place.y = Math.max(0, Math.min(place.y, innerHeight - h));
+    Object.assign(view.style, { left: place.x + 'px', top: place.y + 'px', width: place.w + 'px', height: h + 'px' });
+    Object.assign(showBtn.style, { left: place.x + 'px', top: place.y + 'px' });
+    view.hidden = !on || place.hidden; showBtn.hidden = !on || !place.hidden;
+    const d = devicePixelRatio || 1;
+    lines.width = Math.round(fw * d); lines.height = Math.round(fh * d);
+    marks.width = Math.round(innerWidth * d); marks.height = Math.round(innerHeight * d);
+    marks.style.width = innerWidth + 'px'; marks.style.height = innerHeight + 'px';
+  }
+  hideBtn.onclick = () => { place.hidden = true; arrange(); save(); };
+  showBtn.onclick = () => { place.hidden = false; arrange(); save(); };
+  addEventListener('resize', arrange);
+  // dragging the view moves it; dragging its corner resizes it. Neither reaches the page underneath
+  let held = null;
+  view.addEventListener('pointerdown', e => {
+    e.stopPropagation();
+    if (e.target === hideBtn) return;
+    e.preventDefault(); getSelection()?.removeAllRanges(); // so dragging doesn't select the picture
+    held = { resize: e.target === grip, x: e.clientX, y: e.clientY, px: place.x, py: place.y, w: place.w };
+    view.setPointerCapture(e.pointerId); view.classList.toggle('held', !held.resize);
+  });
+  view.addEventListener('pointermove', e => {
+    e.stopPropagation();
+    if (!held) return;
+    if (held.resize) place.w = held.w + Math.max(e.clientX - held.x, (e.clientY - held.y) / shape());
+    else { place.x = held.px + e.clientX - held.x; place.y = held.py + e.clientY - held.y; }
+    arrange();
+  });
+  const letGo = e => { e.stopPropagation(); if (held) { held = null; view.classList.remove('held'); save(); } };
+  view.addEventListener('pointerup', letGo); view.addEventListener('pointercancel', letGo);
+  for (const kind of ['pointerdown', 'pointerup']) showBtn.addEventListener(kind, e => e.stopPropagation());
+
+  // ---------- the trackers, loaded once ----------
+  let trackers = null;
+  const load = () => trackers ??= (async () => {
+    const vision = await import(LIB + '/vision_bundle.mjs');
+    const files = await vision.FilesetResolver.forVisionTasks(LIB + '/wasm');
+    const make = async (Kind, model, more) => {
+      for (const delegate of ['GPU', 'CPU']) {
+        try { return await Kind.createFromOptions(files, { baseOptions: { modelAssetPath: model, delegate }, runningMode: 'VIDEO', ...more }); }
+        catch (e) { if (delegate === 'CPU') throw e; }
+      }
+    };
+    const [hands, face] = await Promise.all([
+      make(vision.HandLandmarker, MODELS + '/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task', { numHands: 2 }),
+      make(vision.FaceLandmarker, MODELS + '/face_landmarker/face_landmarker/float16/1/face_landmarker.task', { numFaces: 1 }),
+    ]);
+    return { hands, face };
+  })();
+
+  // ---------- what it sees ----------
+  let stream = null, looking = 0, seenHands = [], seenFace = null, handFade = 0, faceFade = 0, lastFrame = -1, turn = 0;
+  let tip = null, pinched = false, lostAt = 0, motion = null;
+  const ink = () => getComputedStyle(document.documentElement).getPropertyValue('--ink').trim() || '#fff';
+  const toPage = l => ({ // the middle of the picture covers the whole page, so the hand needn't reach the edges. Mirrored, like a mirror
+    x: Math.max(0, Math.min(1, (1 - l.x - CROP.x) / CROP.w)) * innerWidth,
+    y: Math.max(0, Math.min(1, (l.y - CROP.y) / CROP.h)) * innerHeight,
+  });
+  const send = (kind, at) => page.dispatchEvent(new PointerEvent(kind, { clientX: at.x, clientY: at.y, bubbles: true, pointerId: 77, pointerType: 'touch' }));
+  function release() { if (pinched && tip) send('pointerup', tip); pinched = false; }
+
+  function readHand(hand, now) {
+    const span = Math.hypot((hand[0].x - hand[9].x) * 4 / 3, hand[0].y - hand[9].y) || 1;
+    const gap = Math.hypot((hand[4].x - hand[8].x) * 4 / 3, hand[4].y - hand[8].y) / span;
+    const to = toPage(hand[8]);
+    if (!tip) tip = to;
+    else { const k = Math.min(.8, .3 + Math.hypot(to.x - tip.x, to.y - tip.y) / 120); tip = { x: tip.x + (to.x - tip.x) * k, y: tip.y + (to.y - tip.y) * k }; }
+    if (!how.hidden) return release();
+    send('pointermove', tip);
+    if (!pinched && gap < .3) { pinched = true; send('pointerdown', tip); }
+    else if (pinched && gap > .45) release();
+    lostAt = now;
+  }
+  function readFace(face) {
+    const x = 1 - face[1].x, was = VOICE.x ?? x; // the tip of the nose
+    VOICE.x = was + (x - was) * .3;
+    VOICE.push = Math.max(-.6, Math.min(.6, VOICE.push + (VOICE.x - was) * 6));
+  }
+  function readMotion() { // without the trackers: where something moved between two tiny pictures
+    motion ??= { small: Object.assign(document.createElement('canvas'), { width: 32, height: 24 }).getContext('2d', { willReadFrequently: true }), before: null };
+    const w = 32, h = 24; motion.small.drawImage(video, 0, 0, w, h);
+    const px = motion.small.getImageData(0, 0, w, h).data, grey = Array.from({ length: w * h }, (_, i) => (px[i * 4] + px[i * 4 + 1] * 2 + px[i * 4 + 2]) / 4);
+    let n = 0, sum = 0;
+    if (motion.before) grey.forEach((v, i) => { if (Math.abs(v - motion.before[i]) > 18) { n++; sum += i % w; } });
+    motion.before = grey;
+    if (n < 8 || n > w * h * .7) return; // nothing moved, or the light changed
+    readFace([0, { x: (sum / n + .5) / w }]);
+  }
+
+  async function look(mine) {
+    let found;
+    try { found = await load(); }
+    catch (e) { if (mine === looking) state.textContent = 'following movement only'; return; }
+    if (mine === looking) state.textContent = '';
+    return found;
+  }
+  function frame(now, mine, found) {
+    if (mine !== looking) return;
+    requestAnimationFrame(t => frame(t, mine, found));
+    if (video.readyState < 2 || video.currentTime === lastFrame) return draw(now);
+    lastFrame = video.currentTime;
+    if (found.value) {
+      const { hands, face } = found.value;
+      if (turn++ % 2 === 0 || !seenFace) { // the face every other picture: it moves less than a hand
+        const f = face.detectForVideo(video, now).faceLandmarks[0];
+        if (f) { seenFace = f; faceFade = 1; readFace(f); }
+      }
+      const hs = hands.detectForVideo(video, now).landmarks;
+      if (hs.length) { seenHands = hs; handFade = 1; readHand(hs[0], now); }
+    } else if (state.textContent) readMotion();
+    if (pinched && now - lostAt > 400) release(); // the hand left the picture
+    draw(now);
+  }
+
+  // ---------- drawing what it follows: faint, in the colour of the text ----------
+  function draw(now) {
+    handFade = Math.max(0, handFade - .04); faceFade = Math.max(0, faceFade - .02);
+    const d = devicePixelRatio || 1, colour = ink();
+    // on the page: the fingertips as faint points, thumb to finger as a thread, and the pointing finger as a ring that fills
+    // while pinched; and a tick at the top where the reader is
+    const m = marks.getContext('2d');
+    m.setTransform(d, 0, 0, d, 0, 0); m.clearRect(0, 0, innerWidth, innerHeight);
+    m.strokeStyle = m.fillStyle = colour; m.lineWidth = 1;
+    if (handFade > 0) {
+      seenHands.forEach((hand, n) => {
+        const p = hand.map(toPage);
+        m.globalAlpha = .35 * handFade; for (const k of [4, 12, 16, 20]) { m.beginPath(); m.arc(p[k].x, p[k].y, 1.8, 0, 7); m.fill(); }
+        if (n === 0 && tip) {
+          m.globalAlpha = .25 * handFade; m.setLineDash(pinched ? [] : [2, 4]); m.beginPath(); m.moveTo(p[4].x, p[4].y); m.lineTo(tip.x, tip.y); m.stroke(); m.setLineDash([]);
+          m.globalAlpha = .6 * handFade; m.beginPath(); m.arc(tip.x, tip.y, pinched ? 6 : 9, 0, 7); m.stroke();
+          if (pinched) { m.globalAlpha = .45 * handFade; m.fill(); }
+        } else { m.globalAlpha = .35 * handFade; m.beginPath(); m.arc(p[8].x, p[8].y, 1.8, 0, 7); m.fill(); }
+      });
+    }
+    if (VOICE.x !== null) { m.globalAlpha = .4; m.beginPath(); m.moveTo(VOICE.x * innerWidth, 0); m.lineTo(VOICE.x * innerWidth, 10); m.stroke(); }
+    // in the view: the eyes, where they look, and the hands' joints, over the picture
+    if (view.hidden) return;
+    const c = lines.getContext('2d'), w = fw, h = fh, P = l => [l.x * w, l.y * h];
+    c.setTransform(d, 0, 0, d, 0, 0); c.clearRect(0, 0, w, h);
+    c.strokeStyle = c.fillStyle = colour; c.lineWidth = 1;
+    if (seenFace && faceFade > 0) {
+      const f = seenFace;
+      const dot = (x, y, d) => c.fillRect(x - d / 2, y - d / 2, d, d);
+      for (const eye of EYES) { // each eye as five points: its corners, its lids, and the middle of the iris
+        c.globalAlpha = .35 * faceFade; for (const k of [eye.o, eye.i, eye.t, eye.b]) dot(...P(f[k]), 1.2);
+        const [ix, iy] = P(f[eye.iris]); c.globalAlpha = .6 * faceFade; dot(ix, iy, 1.8);
+        // the gaze: a row of dots from the iris, as far as it sits off the middle of the eye, drawn eight times longer
+        const mx = (P(f[eye.o])[0] + P(f[eye.i])[0]) / 2, my = (P(f[eye.t])[1] + P(f[eye.b])[1]) / 2, gx = (ix - mx) * 8, gy = (iy - my) * 8;
+        const steps = Math.round(Math.hypot(gx, gy) / 3.5); c.globalAlpha = .35 * faceFade;
+        for (let k = 1; k <= steps; k++) dot(ix + gx * k / steps, iy + gy * k / steps, 1);
+      }
+      c.globalAlpha = .35 * faceFade; dot(...P(f[1]), 1.8); // the nose: where the reader is
+    }
+    if (handFade > 0) {
+      seenHands.forEach((hand, n) => {
+        const p = hand.map(P), dot = (x, y, d) => c.fillRect(x - d / 2, y - d / 2, d, d);
+        c.globalAlpha = .45 * handFade; // the 21 points it tracks, joined by rows of dots instead of lines
+        for (const [a, b] of BONES) {
+          const [ax, ay] = p[a], [bx, by] = p[b], steps = Math.max(1, Math.round(Math.hypot(bx - ax, by - ay) / 3.5));
+          for (let k = 1; k < steps; k++) dot(ax + (bx - ax) * k / steps, ay + (by - ay) * k / steps, 1);
+        }
+        c.globalAlpha = .75 * handFade; for (const [x, y] of p) dot(x, y, 2.2);
+        if (n === 0) { // thumb to fingertip: a sparse row of dots while open, a close one while pinched
+          const [ax, ay] = p[4], [bx, by] = p[8], steps = Math.max(2, Math.round(Math.hypot(bx - ax, by - ay) / (pinched ? 1.5 : 4)));
+          c.globalAlpha = .7 * handFade; for (let k = 0; k <= steps; k++) c.fillRect(ax + (bx - ax) * k / steps - .6, ay + (by - ay) * k / steps - .6, 1.2, 1.2);
+        }
+      });
+    }
+  }
+
+  CAMERA.start = async () => {
+    const mine = ++looking;
+    let got;
+    try { got = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480, facingMode: 'user' } }); }
+    catch (e) { if (mine === looking) CAMERA.failed(e.name === 'NotAllowedError' ? 'the camera is blocked for this page' : 'no camera found'); return; }
+    if (mine !== looking) return got.getTracks().forEach(t => t.stop()); // turned off while the browser was asking
+    stream = got; on = true; video.srcObject = got; video.play().catch(() => {});
+    video.onloadedmetadata = () => { ratio = video.videoHeight / video.videoWidth || .75; arrange(); };
+    state.textContent = 'loading the hand and face trackers'; arrange();
+    const found = { value: null };
+    look(mine).then(v => { found.value = v ?? null; });
+    requestAnimationFrame(t => frame(t, mine, found));
+  };
+  CAMERA.stop = () => {
+    looking++; release(); on = false;
+    stream?.getTracks().forEach(t => t.stop()); stream = null; video.srcObject = null;
+    seenHands = []; seenFace = null; tip = null; motion = null; VOICE.x = null; VOICE.push = 0;
+    marks.getContext('2d').clearRect(0, 0, marks.width, marks.height); arrange();
+  };
+  arrange();
+}
+</script>
+
 <!-- ==================== speaking: the reader's words fall instead of the page's ==================== -->
 <script>
 // Each layout says how a word falls (VOICE.drop) and what the page says once the reader is quiet (VOICE.rest).
 const VOICE = {
-  mode: 'off',    // 'off', 'microphone' or 'camera'
+  mic: false,     // listening
+  cam: false,     // looking: see the camera, below
   talking: false, // the reader is saying something; the page keeps its own words back
   holds: false,   // words are still falling, so the holes stay shut under them
   x: null,        // with the camera: where the reader is, from 0 (left) to 1
@@ -188,7 +434,7 @@ const VOICE = {
     me.onerror = e => {
       if (me !== rec) return;
       const why = { 'not-allowed': 'the microphone is blocked for this page', 'service-not-allowed': 'this browser does not allow speech here', 'audio-capture': 'no microphone found', 'network': 'the browser could not reach its speech service', 'language-not-supported': 'this browser does not know your language' }[e.error];
-      if (why) { setVoice('off'); note.textContent = why; } // anything else is only silence: it ends, and starts again below
+      if (why) { setInput(false, VOICE.cam); note.textContent = why; } // anything else is only silence: it ends, and starts again below
     };
     me.onend = () => { // browsers stop listening after a while
       if (me !== rec) return;
@@ -196,49 +442,24 @@ const VOICE = {
       fails = performance.now() - began < 1000 ? fails + 1 : 0;
       setTimeout(() => { if (me === rec) listen(); }, Math.min(8000, 250 * 2 ** fails));
     };
-    try { me.start(); } catch (e) { setVoice('off'); note.textContent = 'the browser could not start listening'; }
+    try { me.start(); } catch (e) { setInput(false, VOICE.cam); note.textContent = 'the browser could not start listening'; }
   }
   function hush() { const was = rec; rec = null; if (was) try { was.abort(); } catch (e) {} queue = []; tail = []; VOICE.talking = VOICE.holds = false; }
 
-  // ---------- the camera: only what moved between two tiny pictures, and where ----------
-  let stream = null, looking = 0;
-  async function look() {
-    const mine = ++looking;
-    let got;
-    try { got = await navigator.mediaDevices.getUserMedia({ video: { width: 160, height: 120, facingMode: 'user' } }); }
-    catch (e) { if (mine === looking) { setVoice('microphone'); note.textContent = 'no camera, only listening'; } return; }
-    if (mine !== looking) return got.getTracks().forEach(t => t.stop()); // turned off while the browser was asking
-    stream = got;
-    const video = document.createElement('video'), w = 32, h = 24, small = Object.assign(document.createElement('canvas'), { width: w, height: h }).getContext('2d', { willReadFrequently: true });
-    video.muted = true; video.playsInline = true; video.srcObject = got; video.play().catch(() => {});
-    let before = null;
-    const timer = setInterval(() => {
-      if (mine !== looking) return clearInterval(timer);
-      if (video.readyState < 2) return;
-      small.drawImage(video, 0, 0, w, h);
-      const px = small.getImageData(0, 0, w, h).data, grey = Array.from({ length: w * h }, (_, i) => (px[i * 4] + px[i * 4 + 1] * 2 + px[i * 4 + 2]) / 4);
-      let n = 0, sum = 0;
-      if (before) grey.forEach((v, i) => { if (Math.abs(v - before[i]) > 18) { n++; sum += i % w; } });
-      before = grey;
-      if (n < 8 || n > w * h * .7) return; // nothing moved, or the light changed
-      const x = 1 - (sum / n + .5) / w, was = VOICE.x ?? x; // mirrored
-      VOICE.x = was + (x - was) * .22;
-      VOICE.push = Math.max(-.6, Math.min(.6, VOICE.push + (VOICE.x - was) * 6));
-    }, 80);
-  }
-  function lookAway() { looking++; stream?.getTracks().forEach(t => t.stop()); stream = null; VOICE.x = null; VOICE.push = 0; }
-
-  function setVoice(mode) {
+  // the microphone and the camera are two switches
+  function setInput(mic, cam) {
     note.textContent = '';
-    if (mode !== 'off' && !Recognition) { mode = 'off'; note.textContent = 'speaking needs Chrome, Edge or Safari'; }
-    const was = VOICE.mode; VOICE.mode = mode;
-    if (mode === 'off') hush(); else if (was === 'off') { fails = 0; listen(); }
-    if (mode === 'camera' && was !== 'camera') look(); else if (mode !== 'camera') lookAway();
-    for (const b of document.querySelectorAll('#looks [data-voice]')) b.setAttribute('aria-pressed', b.dataset.voice === VOICE.mode);
-    const to = new URLSearchParams(location.search); if (VOICE.mode === 'off') to.delete('voice'); else to.set('voice', VOICE.mode);
+    if (mic && !Recognition) { mic = false; note.textContent = 'speaking needs Chrome, Edge or Safari'; }
+    if (cam && !navigator.mediaDevices?.getUserMedia) { cam = false; note.textContent = 'this browser cannot use the camera'; }
+    if (mic !== VOICE.mic) { VOICE.mic = mic; if (mic) { fails = 0; listen(); } else hush(); }
+    if (cam !== VOICE.cam) { VOICE.cam = cam; if (cam) CAMERA.start(); else CAMERA.stop(); }
+    for (const b of document.querySelectorAll('#looks [data-input]')) b.setAttribute('aria-pressed', b.dataset.input === 'microphone' ? mic : cam);
+    const to = new URLSearchParams(location.search), input = [mic && 'microphone', cam && 'camera'].filter(Boolean).join(',');
+    to.delete('voice'); if (input) to.set('input', input); else to.delete('input');
     try { history.replaceState(null, '', location.pathname + (to.size ? '?' + to : '') + location.hash); } catch (e) {}
   }
-  for (const b of document.querySelectorAll('#looks [data-voice]')) b.onclick = () => setVoice(b.dataset.voice);
+  CAMERA.failed = why => { setInput(VOICE.mic, false); note.textContent = why; };
+  for (const b of document.querySelectorAll('#looks [data-input]')) b.onclick = () => b.dataset.input === 'microphone' ? setInput(!VOICE.mic, VOICE.cam) : setInput(VOICE.mic, !VOICE.cam);
 
   // one word at a time, quicker when there are many waiting
   setInterval(() => {
@@ -261,7 +482,7 @@ const VOICE = {
   VOICE.fill = (gaps, expand) => { const out = []; let n = 0; while (n < Math.max(30, Math.min(170, gaps))) { const line = expand('line') + '.'; out.push(...line.split(' ')); n += line.length; } return out; };
   // a lot of talk makes a high heap: what lands on it rolls off to one side
   VOICE.rolls = (p, height, W) => {
-    if (VOICE.mode === 'off' || height < 8 || (p.rolled ?? 0) > 14 || p.g.ch === ' ') return false;
+    if (!VOICE.mic || height < 8 || (p.rolled ?? 0) > 14 || p.g.ch === ' ') return false;
     p.rolled = (p.rolled ?? 0) + 1; p.way = p.x < 60 ? 1 : p.x > W - 60 ? -1 : p.way ?? (Math.random() < .5 ? -1 : 1);
     p.vx = p.way * (.1 + Math.random() * .16); p.vy = -.08 - Math.random() * .1; p.y -= 2; p.vr = p.way * .008;
     return true;
@@ -277,8 +498,8 @@ const VOICE = {
     return t.join('');
   };
 
-  const asked = new URLSearchParams(location.search).get('voice');
-  setVoice(['microphone', 'camera'].includes(asked) ? asked : 'off');
+  const asked = new URLSearchParams(location.search), wants = (asked.get('input') ?? '').split(','), old = asked.get('voice'); // voice= is the older address
+  setInput(wants.includes('microphone') || old === 'microphone' || old === 'camera', wants.includes('camera') || old === 'camera');
 }
 </script>
 
@@ -647,7 +868,7 @@ if (document.documentElement.dataset.layout === 'paragraph') {
   cv.addEventListener('pointerdown', e => {
     idle = 0;
     if (ac && soundOn) ac.resume();
-    cv.setPointerCapture(e.pointerId);
+    try { cv.setPointerCapture(e.pointerId); } catch (err) {} // the camera's hand has no real pointer to hold
     ptr.x = e.clientX; ptr.y = e.clientY; ptr.travel = 0;
     const { c, r } = cellAt(e.clientX, e.clientY);
     if (inField(e.clientY)) { ptr.mode = 'rain'; return; }
@@ -757,7 +978,7 @@ if (document.documentElement.dataset.layout === 'paragraph') {
         while (rainAcc > 60) { rainAcc -= 60; const ch = reservoir.length ? reservoir.shift() : nextPoemChar(); launch({ ch, h: 0 }, ptr.x + rnd(-14, 14), fieldBottom, { vy: .08, cap: true }); }
       }
       evapAcc += dt;
-      if (evapAcc > 1400 / (VOICE.mode === 'off' ? 1 : 1 + Math.max(0, pile.reduce((n, c) => n + c.length, 0) - 220) / 12)) { // a lot of talk dries faster
+      if (evapAcc > 1400 / (!VOICE.mic ? 1 : 1 + Math.max(0, pile.reduce((n, c) => n + c.length, 0) - 220) / 12)) { // a lot of talk dries faster
         evapAcc = 0;
         const cols = pile.map((c, i) => c.length ? i : -1).filter(i => i >= 0);
         if (cols.length) { const q = cols[Math.floor(Math.random() * cols.length)]; const pg = pile[q].pop(); dirty = true; vapour.push({ g: pg.g, x: q * cw, y: surfaceY(q), a: .6 }); }
@@ -1522,7 +1743,7 @@ if (document.documentElement.dataset.layout !== 'paragraph') {
   cv.addEventListener('pointerdown', e => {
     idle = 0;
     if (ac && soundOn) ac.resume();
-    cv.setPointerCapture(e.pointerId);
+    try { cv.setPointerCapture(e.pointerId); } catch (err) {} // the camera's hand has no real pointer to hold
     ptr.x = e.clientX; ptr.y = e.clientY; ptr.travel = 0;
     const { c, r } = cellAt(e.clientX, e.clientY);
     if (inField(e.clientX, e.clientY)) { ptr.mode = 'rain'; raincloud = cloudAt(e.clientX, e.clientY); return; }
